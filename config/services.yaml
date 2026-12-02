@@ -24,6 +24,9 @@ parameters:
     parent_app.android_url: '%env(default:parent_app.default_android_url:PARENT_APP_ANDROID_URL)%'
     parent_app.default_android_url: '/downloads/edu-school-parent.apk'
 
+    # Assistant IA : modèle Claude utilisé si ANTHROPIC_MODEL est vide (cf. AgentService).
+    assistant.default_model: 'claude-sonnet-5-5'
+
 services:
     # default configuration for services in *this* file
     _defaults:

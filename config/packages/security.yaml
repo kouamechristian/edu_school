@@ -41,11 +41,17 @@ security:
         #    Rôle opérationnel autonome, hérité par ROLE_ADMIN (cf. ci-dessous). ──
         ROLE_RH: ROLE_USER
 
+        # ── ROLE_ASSISTANT_IA : accès à l'assistant IA (lecture seule). Rôle dédié, à
+        #    attribuer explicitement au directeur / comptable ; hérité par ROLE_ADMIN.
+        #    Les outils de l'assistant exigent EN PLUS ROLE_DIRECTEUR ou ROLE_COMPTABLE
+        #    (cf. App\Assistant\Tool\*::rolesAutorises()). ──
+        ROLE_ASSISTANT_IA: ROLE_USER
+
         # ── Le directeur : seulement Académique, Notes & Évaluations et Gestion (absences) ──
         ROLE_DIRECTEUR: [ROLE_ENSEIGNANT, ROLE_EDUCATEUR]
 
         # ── L'administrateur dispose de tout, y compris la caisse / gestion financière et les RH ──
-        ROLE_ADMIN: [ROLE_DIRECTEUR, ROLE_CAISSE, ROLE_INSCRIPTION, ROLE_CORRESPONDANT_FICHIER, ROLE_RH, ROLE_RECOUVREMENT, ROLE_OPERATEUR_DE_SAISIR]
+        ROLE_ADMIN: [ROLE_DIRECTEUR, ROLE_CAISSE, ROLE_INSCRIPTION, ROLE_CORRESPONDANT_FICHIER, ROLE_RH, ROLE_RECOUVREMENT, ROLE_OPERATEUR_DE_SAISIR, ROLE_ASSISTANT_IA]
 
         # ── Le fondateur supervise (accès complet, limité à ses établissements) ──
         ROLE_FONDATEUR: [ROLE_ADMIN]

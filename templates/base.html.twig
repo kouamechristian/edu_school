@@ -1891,6 +1891,11 @@
         })();
     </script>
 
+    {# Assistant IA : bulle flottante, réservée au rôle dédié. #}
+    {% if is_granted('ROLE_ASSISTANT_IA') and (current_school ?? null) %}
+        {{ include('assistant/_widget.html.twig') }}
+    {% endif %}
+
     {% block javascripts %}{% endblock %}
 
 </body>

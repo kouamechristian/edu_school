@@ -4,6 +4,7 @@ namespace App\EventSubscriber;
 
 use App\Entity\AccountingEntry;
 use App\Entity\ActivityLog;
+use App\Entity\AssistantLog;
 use App\Entity\Notification;
 use App\Entity\School;
 use App\Service\ActivityLogger;
@@ -35,6 +36,7 @@ class ActivityLogSubscriber
      */
     private const IGNORED_ENTITIES = [
         ActivityLog::class,
+        AssistantLog::class,
         AccountingEntry::class,
         Notification::class,
     ];

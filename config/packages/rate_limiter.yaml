@@ -36,3 +36,10 @@ framework:
             limit: 10
             interval: '1 hour'
             lock_factory: null
+        # Assistant IA (POST /assistant/message) : par utilisateur, pour maîtriser
+        # le coût de l'API Claude.
+        assistant:
+            policy: sliding_window
+            limit: 30
+            interval: '1 hour'
+            lock_factory: null

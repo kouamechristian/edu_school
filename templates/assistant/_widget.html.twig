@@ -1,0 +1,355 @@
+{#
+    Assistant IA — bulle flottante du back-office.
+    Inclus depuis base.html.twig uniquement si is_granted('ROLE_ASSISTANT_IA').
+    Le texte des réponses est échappé avant une mise en forme minimale
+    (gras, listes, tableaux) : aucun HTML venant du modèle n'est interprété.
+#}
+<style>
+    .ai-fab {
+        position: fixed; right: 24px; bottom: 24px; z-index: 1060;
+        width: 56px; height: 56px; border-radius: 50%; border: 0;
+        background: linear-gradient(135deg, var(--es-primary, #1e3a5f), var(--es-accent, #10b981));
+        color: #fff; font-size: 1.35rem;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, .25);
+        display: flex; align-items: center; justify-content: center;
+        transition: transform .15s ease, box-shadow .15s ease;
+    }
+    .ai-fab:hover { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(15, 23, 42, .3); }
+    .ai-fab:focus-visible { outline: 3px solid rgba(var(--es-accent-rgb, 16,185,129), .5); outline-offset: 3px; }
+
+    .ai-panel {
+        position: fixed; right: 24px; bottom: 92px; z-index: 1061;
+        width: 400px; max-width: calc(100vw - 32px);
+        height: 600px; max-height: calc(100vh - 120px);
+        display: none; flex-direction: column; overflow: hidden;
+        background: var(--es-card-bg, #fff);
+        border: 1px solid var(--es-border, #e5e9f0); border-radius: 14px;
+        box-shadow: 0 18px 48px rgba(15, 23, 42, .22);
+        font-size: .9rem;
+    }
+    .ai-panel.is-open { display: flex; }
+    .ai-panel__header {
+        display: flex; align-items: center; gap: .6rem; padding: .75rem 1rem;
+        background: var(--es-primary, #1e3a5f); color: #fff;
+    }
+    .ai-panel__title { font-family: var(--es-font-heading, 'Poppins', sans-serif); font-weight: 600; font-size: .98rem; margin: 0; }
+    .ai-panel__subtitle { font-size: .72rem; opacity: .75; }
+    .ai-panel__header .btn-ai-icon {
+        background: transparent; border: 0; color: rgba(255,255,255,.85);
+        width: 32px; height: 32px; border-radius: 8px;
+    }
+    .ai-panel__header .btn-ai-icon:hover { background: rgba(255,255,255,.12); color: #fff; }
+
+    .ai-panel__messages { flex: 1; overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: .75rem; }
+    .ai-msg { max-width: 88%; padding: .6rem .8rem; border-radius: 12px; line-height: 1.45; word-wrap: break-word; }
+    .ai-msg--user {
+        align-self: flex-end; background: var(--es-primary, #1e3a5f); color: #fff; border-bottom-right-radius: 4px;
+        white-space: pre-wrap;
+    }
+    .ai-msg--assistant {
+        align-self: flex-start; background: rgba(var(--es-primary-rgb, 30,58,95), .06);
+        color: var(--es-text-dark, #1e293b); border-bottom-left-radius: 4px; position: relative;
+    }
+    .ai-msg--error { background: rgba(239, 68, 68, .1); color: #b91c1c; }
+    .ai-msg ul { padding-left: 1.1rem; margin: .25rem 0; }
+    .ai-msg p { margin: 0 0 .4rem; }
+    .ai-msg p:last-child { margin-bottom: 0; }
+    .ai-msg table { width: 100%; border-collapse: collapse; margin: .35rem 0; font-size: .8rem; }
+    .ai-msg th, .ai-msg td { border: 1px solid var(--es-border, #e5e9f0); padding: .25rem .4rem; text-align: left; }
+    .ai-msg th { background: rgba(var(--es-primary-rgb, 30,58,95), .06); font-weight: 600; }
+    .ai-msg__table-wrap { overflow-x: auto; }
+    .ai-msg__copy {
+        position: absolute; top: 4px; right: 4px; border: 0; background: transparent;
+        color: var(--es-secondary, #94a3b8); font-size: .75rem; padding: 2px 5px; border-radius: 6px; opacity: 0;
+    }
+    .ai-msg--assistant:hover .ai-msg__copy, .ai-msg__copy:focus-visible { opacity: 1; }
+    .ai-msg__copy:hover { background: rgba(var(--es-primary-rgb, 30,58,95), .1); }
+
+    .ai-typing { align-self: flex-start; color: var(--es-secondary, #64748b); font-size: .8rem; display: flex; align-items: center; gap: .4rem; }
+    .ai-typing__dots span {
+        display: inline-block; width: 6px; height: 6px; margin-right: 2px; border-radius: 50%;
+        background: currentColor; animation: ai-blink 1.2s infinite both;
+    }
+    .ai-typing__dots span:nth-child(2) { animation-delay: .2s; }
+    .ai-typing__dots span:nth-child(3) { animation-delay: .4s; }
+    @keyframes ai-blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+
+    .ai-welcome { color: var(--es-text-dark, #334155); }
+    .ai-welcome__chips { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
+    .ai-chip {
+        border: 1px solid var(--es-border, #e5e9f0); background: var(--es-card-bg, #fff);
+        color: var(--es-primary, #1e3a5f); border-radius: 999px; padding: .3rem .7rem; font-size: .78rem; text-align: left;
+    }
+    .ai-chip:hover { border-color: var(--es-accent, #10b981); background: rgba(var(--es-accent-rgb, 16,185,129), .08); }
+
+    .ai-panel__form { border-top: 1px solid var(--es-border, #e5e9f0); padding: .6rem; display: flex; gap: .5rem; align-items: flex-end; }
+    .ai-panel__form textarea { resize: none; max-height: 120px; font-size: .88rem; }
+    .ai-panel__footer { font-size: .68rem; color: var(--es-secondary, #94a3b8); text-align: center; padding: 0 .6rem .45rem; }
+
+    [data-bs-theme="dark"] .ai-msg--assistant { color: var(--es-text-light, #e2e8f0); background: rgba(255,255,255,.06); }
+    [data-bs-theme="dark"] .ai-welcome { color: var(--es-text-light, #e2e8f0); }
+    [data-bs-theme="dark"] .ai-chip { color: var(--es-text-light, #e2e8f0); }
+    [data-bs-theme="dark"] .ai-msg--error { color: #fca5a5; }
+
+    @media (max-width: 576px) {
+        .ai-fab { right: 16px; bottom: 16px; }
+        .ai-panel { right: 8px; left: 8px; bottom: 80px; width: auto; max-width: none; height: calc(100vh - 100px); }
+    }
+    @media print { .ai-fab, .ai-panel { display: none !important; } }
+</style>
+
+<button type="button" class="ai-fab" id="aiFab" aria-controls="aiPanel" aria-expanded="false" title="Assistant IA">
+    <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+    <span class="visually-hidden">Ouvrir l'assistant IA</span>
+</button>
+
+<section class="ai-panel" id="aiPanel" role="dialog" aria-labelledby="aiPanelTitle" aria-modal="false"
+         data-url-message="{{ path('app_assistant_message') }}"
+         data-url-history="{{ path('app_assistant_history') }}"
+         data-url-reset="{{ path('app_assistant_reset') }}"
+         data-csrf="{{ csrf_token('assistant') }}">
+    <header class="ai-panel__header">
+        <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+        <div class="flex-grow-1">
+            <h2 class="ai-panel__title" id="aiPanelTitle">Assistant IA</h2>
+            <div class="ai-panel__subtitle">{{ current_school.name }}</div>
+        </div>
+        <button type="button" class="btn-ai-icon" id="aiReset" title="Nouvelle conversation">
+            <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
+            <span class="visually-hidden">Nouvelle conversation</span>
+        </button>
+        <button type="button" class="btn-ai-icon" id="aiClose" title="Fermer">
+            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            <span class="visually-hidden">Fermer</span>
+        </button>
+    </header>
+
+    <div class="ai-panel__messages" id="aiMessages" aria-live="polite"></div>
+
+    <form class="ai-panel__form" id="aiForm" autocomplete="off">
+        <label for="aiInput" class="visually-hidden">Votre question</label>
+        <textarea class="form-control" id="aiInput" rows="1" maxlength="2000"
+                  placeholder="Posez votre question…"></textarea>
+        <button type="submit" class="btn btn-primary" id="aiSend" title="Envoyer">
+            <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
+            <span class="visually-hidden">Envoyer</span>
+        </button>
+    </form>
+    <div class="ai-panel__footer">Lecture seule · Vérifiez les informations importantes avant d'agir.</div>
+</section>
+
+<script>
+(function () {
+    'use strict';
+
+    var panel = document.getElementById('aiPanel');
+    var fab = document.getElementById('aiFab');
+    var list = document.getElementById('aiMessages');
+    var form = document.getElementById('aiForm');
+    var input = document.getElementById('aiInput');
+    var sendBtn = document.getElementById('aiSend');
+    if (!panel || !fab) return;
+
+    var loaded = false;
+    var busy = false;
+    var EXAMPLES = [
+        'Quels élèves doivent plus de 100 000 FCFA ?',
+        'Combien avons-nous encaissé ce mois-ci, par mode de paiement ?',
+        'Quel est le taux de recouvrement par classe ?'
+    ];
+
+    function escapeHtml(s) {
+        return String(s).replace(/[&<>"']/g, function (c) {
+            return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+        });
+    }
+
+    function inline(s) {
+        return s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+                .replace(/`([^`]+)`/g, '<code>$1</code>');
+    }
+
+    // Mise en forme minimale d'un texte DÉJÀ échappé : paragraphes, listes, tableaux.
+    function render(text) {
+        var lines = escapeHtml(text).split(/\r?\n/);
+        var html = '', para = [], i = 0;
+
+        function flush() {
+            if (para.length) { html += '<p>' + inline(para.join('<br>')) + '</p>'; para = []; }
+        }
+
+        while (i < lines.length) {
+            var line = lines[i];
+            if (/^\s*\|.*\|\s*$/.test(line)) {
+                flush();
+                var rows = [];
+                while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) { rows.push(lines[i]); i++; }
+                var cells = function (r) { return r.trim().replace(/^\||\|$/g, '').split('|').map(function (c) { return inline(c.trim()); }); };
+                var t = '<div class="ai-msg__table-wrap"><table>';
+                rows.forEach(function (r, idx) {
+                    if (/^\s*\|[\s:\-|]+\|\s*$/.test(r)) return;
+                    var tag = idx === 0 ? 'th' : 'td';
+                    t += '<tr>' + cells(r).map(function (c) { return '<' + tag + '>' + c + '</' + tag + '>'; }).join('') + '</tr>';
+                });
+                html += t + '</table></div>';
+                continue;
+            }
+            if (/^\s*([-*•]|\d+\.)\s+/.test(line)) {
+                flush();
+                var items = [];
+                while (i < lines.length && /^\s*([-*•]|\d+\.)\s+/.test(lines[i])) {
+                    items.push('<li>' + inline(lines[i].replace(/^\s*([-*•]|\d+\.)\s+/, '')) + '</li>');
+                    i++;
+                }
+                html += '<ul>' + items.join('') + '</ul>';
+                continue;
+            }
+            if (/^\s*#{1,6}\s+/.test(line)) { flush(); html += '<p><strong>' + inline(line.replace(/^\s*#{1,6}\s+/, '')) + '</strong></p>'; i++; continue; }
+            if (line.trim() === '') flush(); else para.push(line);
+            i++;
+        }
+        flush();
+        return html;
+    }
+
+    function scrollDown() { list.scrollTop = list.scrollHeight; }
+
+    function addMessage(role, text, isError) {
+        var div = document.createElement('div');
+        div.className = 'ai-msg ai-msg--' + role + (isError ? ' ai-msg--error' : '');
+        if (role === 'user') {
+            div.textContent = text;
+        } else {
+            div.innerHTML = render(text);
+            if (!isError) {
+                var copy = document.createElement('button');
+                copy.type = 'button';
+                copy.className = 'ai-msg__copy';
+                copy.title = 'Copier';
+                copy.innerHTML = '<i class="fa-regular fa-copy" aria-hidden="true"></i><span class="visually-hidden">Copier la réponse</span>';
+                copy.addEventListener('click', function () {
+                    if (navigator.clipboard) {
+                        navigator.clipboard.writeText(text).then(function () {
+                            copy.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i>';
+                            setTimeout(function () { copy.innerHTML = '<i class="fa-regular fa-copy" aria-hidden="true"></i>'; }, 1500);
+                        });
+                    }
+                });
+                div.appendChild(copy);
+            }
+        }
+        list.appendChild(div);
+        scrollDown();
+    }
+
+    function showWelcome() {
+        list.innerHTML = '';
+        var div = document.createElement('div');
+        div.className = 'ai-msg ai-msg--assistant ai-welcome';
+        div.innerHTML = '<p>Bonjour ! Je peux rechercher des élèves, lister les arriérés, totaliser les encaissements '
+            + 'd\'une période, donner les statistiques par classe et préparer un brouillon de relance.</p>';
+        var chips = document.createElement('div');
+        chips.className = 'ai-welcome__chips';
+        EXAMPLES.forEach(function (q) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'ai-chip';
+            b.textContent = q;
+            b.addEventListener('click', function () { send(q); });
+            chips.appendChild(b);
+        });
+        div.appendChild(chips);
+        list.appendChild(div);
+    }
+
+    function setBusy(state) {
+        busy = state;
+        sendBtn.disabled = state;
+        input.disabled = state;
+        var typing = document.getElementById('aiTyping');
+        if (state && !typing) {
+            typing = document.createElement('div');
+            typing.id = 'aiTyping';
+            typing.className = 'ai-typing';
+            typing.innerHTML = '<span class="ai-typing__dots"><span></span><span></span><span></span></span> L\'assistant analyse les données…';
+            list.appendChild(typing);
+            scrollDown();
+        } else if (!state && typing) {
+            typing.remove();
+        }
+    }
+
+    function request(url, method, body) {
+        return fetch(url, {
+            method: method,
+            credentials: 'same-origin',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-Token': panel.dataset.csrf
+            },
+            body: body ? JSON.stringify(body) : undefined
+        }).then(function (r) {
+            return r.json().catch(function () { return {}; }).then(function (data) { return {ok: r.ok, data: data}; });
+        });
+    }
+
+    function loadHistory() {
+        loaded = true;
+        request(panel.dataset.urlHistory, 'GET').then(function (res) {
+            var messages = (res.ok && res.data.messages) || [];
+            if (!messages.length) { showWelcome(); return; }
+            list.innerHTML = '';
+            messages.forEach(function (m) { addMessage(m.role, m.content, false); });
+        }).catch(showWelcome);
+    }
+
+    function send(question) {
+        question = (question || '').trim();
+        if (!question || busy) return;
+        var welcome = list.querySelector('.ai-welcome');
+        if (welcome) welcome.remove();
+        addMessage('user', question, false);
+        input.value = '';
+        autosize();
+        setBusy(true);
+        request(panel.dataset.urlMessage, 'POST', {question: question}).then(function (res) {
+            setBusy(false);
+            addMessage('assistant', res.data.reponse || 'Une erreur est survenue. Réessayez.', !res.ok || res.data.erreur);
+        }).catch(function () {
+            setBusy(false);
+            addMessage('assistant', 'Connexion impossible. Vérifiez votre réseau et réessayez.', true);
+        }).finally(function () { input.focus(); });
+    }
+
+    function autosize() {
+        input.style.height = 'auto';
+        input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+    }
+
+    function toggle(open) {
+        panel.classList.toggle('is-open', open);
+        fab.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) {
+            if (!loaded) loadHistory();
+            setTimeout(function () { input.focus(); }, 50);
+        } else {
+            fab.focus();
+        }
+    }
+
+    fab.addEventListener('click', function () { toggle(!panel.classList.contains('is-open')); });
+    document.getElementById('aiClose').addEventListener('click', function () { toggle(false); });
+    document.getElementById('aiReset').addEventListener('click', function () {
+        if (busy) return;
+        request(panel.dataset.urlReset, 'POST', {}).then(showWelcome);
+    });
+    panel.addEventListener('keydown', function (e) { if (e.key === 'Escape') toggle(false); });
+    form.addEventListener('submit', function (e) { e.preventDefault(); send(input.value); });
+    input.addEventListener('input', autosize);
+    input.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(input.value); }
+    });
+})();
+</script>

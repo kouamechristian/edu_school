@@ -513,6 +513,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         'ROLE_EDUCATEUR' => 'Éducateur',
         'ROLE_OPERATEUR_DE_SAISIR' => 'Opérateur de saisie',
         'ROLE_CORRESPONDANT_FICHIER' => 'Correspondant fichier',
+        'ROLE_ASSISTANT_IA' => 'Assistant IA',
         'ROLE_PARENT' => 'Parent',
         'ROLE_USER' => 'Utilisateur',
     ];
