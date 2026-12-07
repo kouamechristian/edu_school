@@ -42,6 +42,18 @@
                     none.textContent = 'Aucune matière pour ce niveau';
                     subjectSelect.appendChild(none);
                 }
+
+                // Tom Select (initialisé dans base.html.twig) garde sa propre liste d'options :
+                // on la resynchronise avec le <select> natif qu'on vient de reconstruire.
+                var ts = subjectSelect.tomselect;
+                if (ts) {
+                    ts.clear(true);
+                    ts.clearOptions();
+                    ts.sync();
+                    if (current && ts.options[current]) {
+                        ts.setValue(String(current), true);
+                    }
+                }
             })
             .catch(function () { /* silencieux */ });
     }
