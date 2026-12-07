@@ -14,6 +14,7 @@
         breadcrumb: [ { label: 'Évaluations' } ]
     } %}
         {% block actions %}
+            <a href="{{ path('admin_evaluation_averages', {classroom: selected_classroom ?? null, period: selected_period ?? null}) }}" class="btn btn-outline-primary me-2"><i class="fas fa-print me-1"></i> Moyennes par matière</a>
             <a href="{{ path('admin_evaluation_new') }}" class="btn btn-primary"><i class="fas fa-plus me-1"></i> Nouvelle Évaluation</a>
         {% endblock %}
     {% endembed %}
@@ -98,6 +99,17 @@
                                                     {% endif %}
                                                     <a href="{{ path('admin_evaluation_show', {'id': evaluation.id}) }}" class="btn btn-outline-info" title="Détails"><i class="fas fa-eye"></i></a>
                                                     <a href="{{ path('admin_evaluation_edit', {'id': evaluation.id}) }}" class="btn btn-outline-primary" title="Modifier"><i class="fas fa-edit"></i></a>
+                                                    {% if is_granted('ROLE_SUPER_ADMIN') and evaluation.lockedByBulletin %}
+                                                        <button type="button" class="btn btn-outline-secondary btn-sm" disabled title="Suppression impossible : un bulletin a déjà été généré"><i class="fas fa-lock"></i></button>
+                                                    {% elseif is_granted('ROLE_SUPER_ADMIN') %}
+                                                        <form method="post" action="{{ path('admin_evaluation_delete', {'id': evaluation.id}) }}" class="d-inline"
+                                                              onsubmit="return confirm('Supprimer l’évaluation « {{ evaluation.name|e('js') }} » et toutes ses notes ? Cette action est irréversible.');">
+                                                            <input type="hidden" name="_token" value="{{ csrf_token('delete' ~ evaluation.id) }}">
+                                                            <input type="hidden" name="classroom" value="{{ selected_classroom }}">
+                                                            <input type="hidden" name="period" value="{{ selected_period }}">
+                                                            <button type="submit" class="btn btn-outline-danger btn-sm" title="Supprimer"><i class="fas fa-trash"></i></button>
+                                                        </form>
+                                                    {% endif %}
                                                 </div>
                                             </td>
                                         </tr>

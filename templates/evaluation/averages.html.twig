@@ -1,0 +1,134 @@
+{% extends 'base.html.twig' %}
+{% from 'components/macros.html.twig' import empty_state %}
+
+{% block title %}Moyennes par matière{% endblock %}
+
+{# Note numérique (2 décimales), libellé de statut (ABS…) ou vide. #}
+{% macro note(value) %}{% if value is null %}{% elseif value.label is defined %}{{ value.label }}{% else %}{{ value|number_format(2, ',', ' ') }}{% endif %}{% endmacro %}
+
+{% block body %}
+{% import _self as m %}
+<div class="container-fluid">
+    {% embed 'components/page_header.html.twig' with {
+        title: 'Moyennes par matière',
+        subtitle: current_school.name ~ '  ·  ' ~ current_year.name,
+        icon: 'fa-calculator',
+        color: 'primary',
+        breadcrumb: [ { label: 'Évaluations', path: path('admin_evaluation_index') }, { label: 'Moyennes par matière' } ]
+    } %}
+        {% block actions %}
+            {% if sheet %}
+                <a href="{{ path('admin_evaluation_averages_pdf', {classroom: selected_classroom, subject: selected_subject.id, period: selected_period}) }}"
+                   target="_blank" class="btn btn-danger"><i class="fas fa-file-pdf me-1"></i> Imprimer (PDF)</a>
+            {% endif %}
+        {% endblock %}
+    {% endembed %}
+
+    {% include '_flash.html.twig' %}
+
+    <div class="card filter-card mb-4">
+        <div class="card-body">
+            <form method="get" class="row g-3 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label" for="avg_classroom">Classe</label>
+                    <select name="classroom" id="avg_classroom" class="form-select" required>
+                        <option value="">Sélectionnez une classe</option>
+                        {% for classroom in classrooms %}
+                            <option value="{{ classroom.id }}" {{ selected_classroom == classroom.id ? 'selected' : '' }}>{{ classroom.fullName }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="avg_subject">Matière</label>
+                    <select name="subject" id="avg_subject" class="form-select" required>
+                        <option value="">Sélectionnez une matière</option>
+                        {% if selected_subject %}
+                            <option value="{{ selected_subject.id }}" selected>{{ selected_subject.name }}</option>
+                        {% endif %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="avg_period">Période</label>
+                    <select name="period" id="avg_period" class="form-select" required>
+                        <option value="">Sélectionnez une période</option>
+                        {% for period in periods %}
+                            <option value="{{ period.id }}" {{ selected_period == period.id ? 'selected' : '' }}>{{ period.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-primary w-100"><i class="fas fa-search me-1"></i> Afficher</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {% if sheet %}
+        <div class="card table-card">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <strong>{{ sheet.classroom.name|upper }} — {{ sheet.period.name|upper }} — {{ sheet.subject.name|upper }}</strong>
+                <span class="text-muted small">
+                    Coefficient : {{ sheet.subject_coefficient|number_format(sheet.subject_coefficient == sheet.subject_coefficient|round ? 0 : 2, ',', ' ') }}
+                    {% if sheet.teacher_name %} · Professeur : {{ sheet.teacher_name }}{% endif %}
+                </span>
+            </div>
+            <div class="card-body">
+                {% if sheet.evaluations is empty %}
+                    {{ empty_state('fa-clipboard-list', 'Aucune note validée', 'Aucune évaluation validée pour cette classe, cette matière et cette période. Seules les évaluations validées sont prises en compte dans les moyennes.') }}
+                {% elseif sheet.rows is empty %}
+                    {{ empty_state('fa-users', 'Aucun élève', 'Aucun élève actif dans cette classe.') }}
+                {% else %}
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>N°</th>
+                                    <th>Matricule</th>
+                                    <th>Nom et prénoms</th>
+                                    {% for evaluation in sheet.evaluations %}
+                                        <th class="text-center" title="{{ evaluation.name }}">
+                                            {{ evaluation.typeLabel }} /{{ evaluation.maxGrade|number_format(0) }}<br>
+                                            <small class="text-muted fw-normal">{{ evaluation.date ? evaluation.date|date('d/m') : evaluation.name }}</small>
+                                        </th>
+                                    {% endfor %}
+                                    <th class="text-center">Moy.</th>
+                                    <th class="text-center">Moy. coef.</th>
+                                    <th class="text-center">Rang</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in sheet.rows %}
+                                    <tr>
+                                        <td>{{ loop.index }}</td>
+                                        <td>{{ row.student.matriculeInterne }}</td>
+                                        <td>{{ row.student.lastName|upper }} {{ row.student.firstName|upper }}</td>
+                                        {% for evaluation in sheet.evaluations %}
+                                            <td class="text-center">{{ m.note(row.cells[evaluation.id] ?? null) }}</td>
+                                        {% endfor %}
+                                        <td class="text-center fw-bold">{{ m.note(row.average) }}</td>
+                                        <td class="text-center">{{ m.note(row.weighted) }}</td>
+                                        <td class="text-center">{% if row.rank %}{{ row.rank }}{{ row.rank == 1 ? 'er' : 'e' }}{{ row.ex_aequo ? ' ex' : '' }}{% endif %}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                            <tfoot>
+                                <tr class="table-light fw-bold">
+                                    <td colspan="3" class="text-end">Moyenne de classe</td>
+                                    {% for evaluation in sheet.evaluations %}
+                                        <td class="text-center">{{ m.note(sheet.column_averages[evaluation.id]) }}</td>
+                                    {% endfor %}
+                                    <td class="text-center">{{ m.note(sheet.class_average) }}</td>
+                                    <td class="text-center">{{ m.note(sheet.class_weighted_average) }}</td>
+                                    <td></td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    {% endif %}
+</div>
+
+{% include 'evaluation/_subject_cascade.html.twig' with {classroom_select_id: 'avg_classroom', subject_select_id: 'avg_subject'} %}
+{% endblock %}

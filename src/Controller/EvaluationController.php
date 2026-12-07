@@ -16,6 +16,9 @@ use App\Repository\PeriodRepository;
 use App\Repository\StudentRepository;
 use App\Repository\SubjectRepository;
 use App\Service\SchoolContextService;
+use App\Service\SubjectAverageSheetService;
+use Dompdf\Dompdf;
+use Dompdf\Options;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -152,21 +155,7 @@ class EvaluationController extends AbstractController
             : $subjectRepository->findBySchool($schoolId);
 
         // Enseignant « simple » : restreindre à ses propres matières.
-        $allowed = null;
-        if ($this->isRestrictedToOwnEvaluations()) {
-            $allowed = [];
-            $user = $this->getUser();
-            if ($user instanceof User) {
-                foreach ($courseRepository->findByTeacher($user->getId()) as $course) {
-                    if ($course->getSubject()) {
-                        $allowed[$course->getSubject()->getId()] = true;
-                    }
-                }
-                foreach ($user->getTeachingSubjects() as $subject) {
-                    $allowed[$subject->getId()] = true;
-                }
-            }
-        }
+        $allowed = $this->allowedSubjectIds($courseRepository);
 
         $data = [];
         foreach ($subjects as $subject) {
@@ -177,6 +166,177 @@ class EvaluationController extends AbstractController
         }
 
         return new JsonResponse(['subjects' => $data, 'level' => $level?->getName()]);
+    }
+
+    /**
+     * Matières autorisées (id => true) pour un enseignant « simple » ; null = toutes.
+     */
+    private function allowedSubjectIds(CourseRepository $courseRepository): ?array
+    {
+        if (!$this->isRestrictedToOwnEvaluations()) {
+            return null;
+        }
+
+        $allowed = [];
+        $user = $this->getUser();
+        if ($user instanceof User) {
+            foreach ($courseRepository->findByTeacher($user->getId()) as $course) {
+                if ($course->getSubject()) {
+                    $allowed[$course->getSubject()->getId()] = true;
+                }
+            }
+            foreach ($user->getTeachingSubjects() as $subject) {
+                $allowed[$subject->getId()] = true;
+            }
+        }
+
+        return $allowed;
+    }
+
+    /**
+     * Moyennes par matière : choix de la classe, de la matière et de la période,
+     * aperçu à l'écran puis impression PDF.
+     */
+    #[Route('/moyennes', name: 'admin_evaluation_averages', methods: ['GET'])]
+    public function averages(
+        Request $request,
+        ClassroomRepository $classroomRepository,
+        PeriodRepository $periodRepository,
+        SubjectRepository $subjectRepository,
+        CourseRepository $courseRepository,
+        SchoolContextService $contextService,
+        SubjectAverageSheetService $sheetService
+    ): Response {
+        $currentSchool = $contextService->getCurrentSchool();
+        $currentYear = $contextService->getCurrentSchoolYear();
+
+        if (!$currentSchool || !$currentYear) {
+            $this->addFlash('warning', 'Veuillez sélectionner un établissement et une année scolaire.');
+            return $this->redirectToRoute('admin_evaluation_index');
+        }
+
+        $selection = $this->resolveAverageSelection($request, $classroomRepository, $periodRepository, $subjectRepository, $courseRepository, $currentSchool->getId(), $currentYear->getId());
+
+        return $this->render('evaluation/averages.html.twig', [
+            'classrooms' => $classroomRepository->findBySchool($currentSchool->getId()),
+            'periods' => $periodRepository->findBySchoolAndYear($currentSchool->getId(), $currentYear->getId()),
+            'selected_classroom' => $selection['classroom']?->getId(),
+            'selected_subject' => $selection['subject'],
+            'selected_period' => $selection['period']?->getId(),
+            'sheet' => $selection['complete'] ? $sheetService->build($selection['classroom'], $selection['subject'], $selection['period']) : null,
+            'current_school' => $currentSchool,
+            'current_year' => $currentYear,
+        ]);
+    }
+
+    #[Route('/moyennes/pdf', name: 'admin_evaluation_averages_pdf', methods: ['GET'])]
+    public function averagesPdf(
+        Request $request,
+        ClassroomRepository $classroomRepository,
+        PeriodRepository $periodRepository,
+        SubjectRepository $subjectRepository,
+        CourseRepository $courseRepository,
+        SchoolContextService $contextService,
+        SubjectAverageSheetService $sheetService
+    ): Response {
+        $currentSchool = $contextService->getCurrentSchool();
+        $currentYear = $contextService->getCurrentSchoolYear();
+        if (!$currentSchool || !$currentYear) {
+            throw $this->createNotFoundException();
+        }
+
+        $selection = $this->resolveAverageSelection($request, $classroomRepository, $periodRepository, $subjectRepository, $courseRepository, $currentSchool->getId(), $currentYear->getId());
+        if (!$selection['complete']) {
+            $this->addFlash('warning', 'Sélectionnez une classe, une matière et une période.');
+            return $this->redirectToRoute('admin_evaluation_averages', $request->query->all());
+        }
+
+        $sheet = $sheetService->build($selection['classroom'], $selection['subject'], $selection['period']);
+        $html = $this->renderView('evaluation/averages_pdf.html.twig', array_merge($sheet, [
+            'logo_data' => $this->imageDataUri($currentSchool->getLogo()),
+            'generated_at' => new \DateTime(),
+        ]));
+
+        $options = new Options();
+        $options->set('defaultFont', 'Helvetica');
+        $options->set('isHtml5ParserEnabled', true);
+
+        $dompdf = new Dompdf($options);
+        $dompdf->loadHtml($html);
+        // Paysage au-delà de 6 évaluations pour garder des colonnes lisibles.
+        $dompdf->setPaper('A4', \count($sheet['evaluations']) > 6 ? 'landscape' : 'portrait');
+        $dompdf->render();
+
+        $filename = sprintf(
+            'MOYENNES_%s_%s_%s.pdf',
+            $selection['classroom']->getName(),
+            $selection['period']->getName(),
+            $selection['subject']->getName()
+        );
+        $filename = preg_replace('/[^A-Za-z0-9_.-]+/', '_', strtoupper(iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $filename) ?: $filename));
+
+        return new Response($dompdf->output(), Response::HTTP_OK, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => sprintf('inline; filename="%s"', $filename),
+        ]);
+    }
+
+    /**
+     * Lit classe / matière / période depuis la requête en vérifiant qu'elles appartiennent
+     * à l'établissement et à l'année courants (et aux matières de l'enseignant le cas échéant).
+     *
+     * @return array{classroom: ?Classroom, subject: ?\App\Entity\Subject, period: ?\App\Entity\Period, complete: bool}
+     */
+    private function resolveAverageSelection(
+        Request $request,
+        ClassroomRepository $classroomRepository,
+        PeriodRepository $periodRepository,
+        SubjectRepository $subjectRepository,
+        CourseRepository $courseRepository,
+        int $schoolId,
+        int $yearId
+    ): array {
+        $classroom = ($id = $request->query->getInt('classroom')) ? $classroomRepository->find($id) : null;
+        if ($classroom && $classroom->getSchool()?->getId() !== $schoolId) {
+            $classroom = null;
+        }
+
+        $period = ($id = $request->query->getInt('period')) ? $periodRepository->find($id) : null;
+        if ($period && ($period->getSchool()?->getId() !== $schoolId || $period->getSchoolYear()?->getId() !== $yearId)) {
+            $period = null;
+        }
+
+        $subject = ($id = $request->query->getInt('subject')) ? $subjectRepository->find($id) : null;
+        if ($subject && $subject->getSchool() && $subject->getSchool()->getId() !== $schoolId) {
+            $subject = null;
+        }
+        $allowed = $this->allowedSubjectIds($courseRepository);
+        if ($subject && $allowed !== null && !isset($allowed[$subject->getId()])) {
+            $subject = null;
+        }
+
+        return [
+            'classroom' => $classroom,
+            'subject' => $subject,
+            'period' => $period,
+            'complete' => $classroom && $subject && $period,
+        ];
+    }
+
+    private function imageDataUri(?string $relativePath): ?string
+    {
+        if (!$relativePath) {
+            return null;
+        }
+
+        $path = $this->getParameter('kernel.project_dir') . '/public/' . ltrim($relativePath, '/');
+        if (!is_file($path)) {
+            return null;
+        }
+
+        $mime = mime_content_type($path) ?: 'image/png';
+
+        return 'data:' . $mime . ';base64,' . base64_encode((string) file_get_contents($path));
     }
 
     #[Route('/{id}/show', name: 'admin_evaluation_show', methods: ['GET'])]
@@ -216,23 +376,46 @@ class EvaluationController extends AbstractController
         ]);
     }
 
+    /**
+     * Suppression d'une évaluation, réservée au super-admin : ses notes sont supprimées avec elle.
+     */
     #[Route('/{id}/delete', name: 'admin_evaluation_delete', methods: ['POST'])]
-    #[IsGranted('ROLE_ADMIN')]
+    #[IsGranted('ROLE_SUPER_ADMIN')]
     public function delete(
         Request $request,
         Evaluation $evaluation,
         EntityManagerInterface $entityManager
     ): Response {
-        if ($this->isCsrfTokenValid('delete'.$evaluation->getId(), $request->getPayload()->getString('_token'))) {
-            $this->deleteEntity(
+        if (!$this->isCsrfTokenValid('delete'.$evaluation->getId(), $request->getPayload()->getString('_token'))) {
+            $this->addFlash('error', 'Jeton de sécurité invalide, suppression annulée.');
+        } elseif ($evaluation->isLockedByBulletin()) {
+            // Les notes ont servi à un bulletin : les supprimer fausserait les bulletins déjà générés.
+            $this->addFlash('warning', 'Suppression impossible : un bulletin a déjà été généré pour cette évaluation.');
+        } else {
+            // Les notes référencent l'évaluation (clé étrangère sans cascade) : les retirer d'abord,
+            // dans une transaction pour ne pas perdre les notes si l'évaluation ne peut être supprimée.
+            $connection = $entityManager->getConnection();
+            $connection->beginTransaction();
+            $entityManager->createQueryBuilder()
+                ->delete(Grade::class, 'g')
+                ->where('g.evaluation = :evaluation')
+                ->setParameter('evaluation', $evaluation->getId())
+                ->getQuery()
+                ->execute();
+
+            $deleted = $this->deleteEntity(
                 $entityManager,
                 $evaluation,
-                'L\'évaluation a été supprimée avec succès.',
-                'Suppression impossible : cette évaluation contient encore des notes. Veuillez d\'abord les supprimer.'
+                "L'évaluation et ses notes ont été supprimées avec succès.",
+                "Suppression impossible : cette évaluation est encore liée à d'autres données."
             );
+            $deleted ? $connection->commit() : $connection->rollBack();
         }
 
-        return $this->redirectToRoute('admin_evaluation_index', [], Response::HTTP_SEE_OTHER);
+        return $this->redirectToRoute('admin_evaluation_index', array_filter([
+            'classroom' => $request->getPayload()->getInt('classroom') ?: null,
+            'period' => $request->getPayload()->getInt('period') ?: null,
+        ]), Response::HTTP_SEE_OTHER);
     }
 
     #[Route('/{id}/grades', name: 'admin_evaluation_grades', methods: ['GET', 'POST'])]

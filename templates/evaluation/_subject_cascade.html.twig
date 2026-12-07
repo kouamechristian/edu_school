@@ -1,8 +1,8 @@
 {# Sélecteur de matières en cascade : filtre les matières sur le niveau de la classe choisie. #}
 <script>
 (function () {
-    var classroomSelect = document.getElementById('evaluation_classroom');
-    var subjectSelect = document.getElementById('evaluation_subject');
+    var classroomSelect = document.getElementById('{{ classroom_select_id|default('evaluation_classroom') }}');
+    var subjectSelect = document.getElementById('{{ subject_select_id|default('evaluation_subject') }}');
     if (!classroomSelect || !subjectSelect) {
         return;
     }
