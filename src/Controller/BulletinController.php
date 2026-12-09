@@ -18,6 +18,8 @@ use App\Service\SchoolContextService;
 use Doctrine\ORM\EntityManagerInterface;
 use Dompdf\Dompdf;
 use Dompdf\Options;
+use Endroid\QrCode\QrCode;
+use Endroid\QrCode\Writer\PngWriter;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -463,11 +465,10 @@ class BulletinController extends AbstractController
             $sheet = $this->gradeCalculationService->generateBulletinSheet($student, $period, $classroomId);
             // On rend le CORPS du bulletin (fragment), sans <html>/<head>, pour
             // pouvoir concaténer plusieurs élèves dans un seul document bien formé.
-            $pages[] = $this->renderView('bulletin/_sheet_body.html.twig', array_merge($sheet, [
-                'photo_data' => $this->imageDataUri($student->getPhoto()),
-                'city' => $school->getAddress() ?: '',
-                'director_role' => 'Directeur des études',
-            ]));
+            $pages[] = $this->renderView('bulletin/_sheet_body.html.twig', array_merge(
+                $sheet,
+                $this->sheetContext($student, $period, $sheet)
+            ));
         }
 
         if ($pages === []) {
@@ -617,13 +618,11 @@ class BulletinController extends AbstractController
         $registration = $year ? $student->getRegistrationForYear($year) : $student->getLatestRegistration();
         $classroomId = ($registration?->getClassroom() ?? $student->getClassroom())?->getId() ?? 0;
         $sheet = $this->gradeCalculationService->generateBulletinSheet($student, $period, $classroomId);
-        $school = $student->getSchool();
 
-        $html = $this->renderView('bulletin/sheet_pdf.html.twig', array_merge($sheet, [
-            'photo_data' => $this->imageDataUri($student->getPhoto()),
-            'city' => $school && $school->getAddress() ? $school->getAddress() : '',
-            'director_role' => 'Directeur des études',
-        ]));
+        $html = $this->renderView('bulletin/sheet_pdf.html.twig', array_merge(
+            $sheet,
+            $this->sheetContext($student, $period, $sheet)
+        ));
 
         $options = new Options();
         $options->set('defaultFont', 'Helvetica');
@@ -641,6 +640,60 @@ class BulletinController extends AbstractController
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => sprintf('inline; filename="%s"', $filename),
         ]);
+    }
+
+    /**
+     * Données d'en-tête / pied du bulletin (modèle officiel) : établissement,
+     * logo, QR code, classe et inscription de l'année, professeur principal.
+     *
+     * @param array<string, mixed> $sheet résultat de generateBulletinSheet()
+     *
+     * @return array<string, mixed>
+     */
+    private function sheetContext(Student $student, Period $period, array $sheet): array
+    {
+        $school = $period->getSchool() ?? $student->getSchool();
+        $year = $period->getSchoolYear();
+        $registration = $year ? $student->getRegistrationForYear($year) : $student->getLatestRegistration();
+        $classroom = $registration?->getClassroom() ?? $student->getClassroom();
+
+        // QR code : résumé vérifiable du bulletin (élève, période, moyenne, rang).
+        $qrText = sprintf(
+            "%s
+Bulletin %s %s
+%s %s
+Matricule : %s
+Classe : %s
+Moyenne : %s/20 - Rang : %s/%s",
+            $school?->getName() ?? '',
+            $period->getName() ?? '',
+            $year?->getName() ?? '',
+            mb_strtoupper((string) $student->getLastName()),
+            mb_strtoupper((string) $student->getFirstName()),
+            $student->getMatriculeNational() ?: ($student->getMatriculeInterne() ?: '-'),
+            $classroom?->getName() ?? '',
+            $sheet['general_average'] !== null ? number_format((float) $sheet['general_average'], 2, ',', '') : 'NC',
+            $sheet['general_rank'] ?? '-',
+            $sheet['effectif'] ?? ''
+        );
+        try {
+            $qrData = (new PngWriter())->write(QrCode::create($qrText)->setSize(160)->setMargin(0))->getDataUri();
+        } catch (\Throwable) {
+            $qrData = null;
+        }
+
+        return [
+            'school' => $school,
+            'classroom' => $classroom,
+            'registration' => $registration,
+            'main_teacher' => $classroom?->getMainTeacher()?->getFullName(),
+            'photo_data' => $this->imageDataUri($student->getPhoto()),
+            'logo_data' => $this->imageDataUri($school?->getLogo()),
+            'cachet_data' => $this->imageDataUri($school?->getCachetDirection()),
+            'qr_data' => $qrData,
+            'city' => $school?->getAddress() ?: '',
+            'director_role' => 'Le Directeur des Etudes',
+        ];
     }
 
     private function imageDataUri(?string $relativePath): ?string

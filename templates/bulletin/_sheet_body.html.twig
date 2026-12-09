@@ -1,50 +1,95 @@
-{# Corps du bulletin (modèle officiel) — fragment réutilisable, sans <html>/<head>.
-   Utilisé par le PDF individuel et, répété, par l'impression groupée. #}
+{# Corps du bulletin (modèle officiel « Bulletin trimestriel de notes ») — fragment
+   réutilisable, sans <html>/<head>. Utilisé par le PDF individuel et, répété, par
+   l'impression groupée. #}
+{% import _self as m %}
+
+{% macro num(v) %}{% if v is null %}{% elseif v == 0 %}0{% else %}{{ v|number_format(2, ',', ' ')|trim('0', 'right')|trim(',', 'right') }}{% endif %}{% endmacro %}
+{% macro rank(r, ex) %}{% if r %}{{ r }}{{ ex ? 'ex' : (r == 1 ? 'er' : 'e') }}{% endif %}{% endmacro %}
+
 {% set s = student %}
-<table class="vcenter"><tbody><tr><td class="vcell">
+{% set sc = school ?? s.school %}
+{% set reg = registration ?? null %}
+{% set cls = classroom ?? s.classroom %}
+{% set is_semester = 'semestre' in (period.name|lower) %}
+{% set period_word = is_semester ? 'semestrielle' : 'trimestrielle' %}
+
+{# Pied de page fixe : répété en bas de chaque page par Dompdf. #}
+<div class="foot">
+    {{ sc ? sc.name : '' }}{% if sc and sc.phone %} - tél : {{ sc.phone }}{% endif %}{% if sc and sc.email %} - Email : {{ sc.email }}{% endif %}<br>
+    Ce bulletin est à conserver soigneusement. En cas de perte, aucun duplicata ne sera délivré par l'Etablissement
+</div>
+
 <div class="sheet">
 
-    {# ── Bandeau titre ── #}
-    <table class="title">
+    {# ── En-tête : ministère / titre / année scolaire ── #}
+    <table class="hd bx">
         <tr>
-            <td style="width:62%">BULLETIN DE NOTES : {{ period.code }} {{ period.name|upper }}</td>
-            <td class="right">Année Scolaire : {{ school_year ? school_year.name : '' }}</td>
+            <td style="width:33%">
+                <div class="ministry">
+                    {{ sc and sc.sousTutelle ? sc.sousTutelle|nl2br : "Ministère de l'Education Nationale, de l'Alphabétisation et de l'Enseignement Technique" }}
+                </div>
+            </td>
+            <td class="title" style="width:45%">
+                BULLETIN {{ is_semester ? 'SEMESTRIEL' : 'TRIMESTRIEL' }} DE NOTES<br>
+                <span class="period">{{ period.name }}</span>
+            </td>
+            <td class="year">Année scolaire<br>{{ school_year ? school_year.name : '' }}</td>
         </tr>
     </table>
 
-    {# ── Identité ── #}
-    <table class="ident">
+    {# ── Établissement ── #}
+    <table class="etab bx">
         <tr>
-            <td colspan="2" class="name">Nom et Prénom(s) : {{ s.lastName|upper }} {{ s.firstName|upper }}</td>
-            <td class="photo" rowspan="2">{% if photo_data %}<img src="{{ photo_data }}" alt="">{% endif %}</td>
+            <td class="logo" rowspan="2">{% if logo_data|default(null) %}<img src="{{ logo_data }}" alt="">{% endif %}</td>
+            <td colspan="2" style="padding-left:30px">Etablissement : <span class="name">{{ sc ? sc.name|upper : '' }}</span></td>
+            <td style="width:120px">Code : <b>{{ sc ? sc.code : '' }}</b></td>
+            <td class="qr" rowspan="2">{% if qr_data|default(null) %}<img src="{{ qr_data }}" alt="">{% endif %}</td>
         </tr>
         <tr>
-            <td style="width:48%">
-                <b>Matricule :</b> {{ s.matriculeNational ?: (s.matriculeInterne ?: 'AUCUN') }}<br>
-                <b>Date de naissance :</b> {{ s.dateOfBirth ? s.dateOfBirth|date('d/m/Y') : '' }}<br>
-                <b>Sexe :</b> {{ s.gender == 'M' ? 'MASCULIN' : (s.gender == 'F' ? 'FEMININ' : '') }}<br>
-                <b>Nationalité :</b> {{ s.nationality ?: '' }}
-            </td>
-            <td>
-                <b>Classe :</b> {{ s.classroom ? s.classroom.name : '' }}<br>
-                <b>Effectif :</b> {{ effectif }}<br>
-                <b>Situation Scolaire :</b> {{ s.isRepeating ? 'Doublant' : 'Non Doublant' }}<br>
-                <b>Affecté :</b> {{ s.status == 'affecte' ? 'Oui' : 'Non' }}
-            </td>
+            <td style="padding-left:30px">Adresse postale : {{ sc ? sc.address : '' }}</td>
+            <td class="right" style="width:150px">Téléphone : {{ sc ? sc.phone : '' }}</td>
+            <td></td>
+        </tr>
+    </table>
+
+    {# ── Identité de l'élève ── #}
+    <table class="ident">
+        <tr>
+            <td colspan="3" class="sname">{{ s.lastName|upper }} {{ s.firstName|upper }}</td>
+            <td class="photo" rowspan="5">{% if photo_data %}<img src="{{ photo_data }}" alt="">{% endif %}</td>
+        </tr>
+        <tr>
+            <td style="width:34%; padding-left:40px"><b>Matricule : {{ s.matriculeNational ?: (s.matriculeInterne ?: 'AUCUN') }}</b></td>
+            <td style="width:30%" class="center"><span class="lbl">Sexe :</span> {{ s.gender }}</td>
+            <td class="center"><span class="lbl">Redoublant(e) :</span> {{ (reg ? reg.isRepeating : s.isRepeating) ? 'Oui' : 'Non' }}</td>
+        </tr>
+        <tr>
+            <td style="padding-left:40px">Classe : {{ cls ? cls.name : '' }}</td>
+            <td class="center"><span class="lbl">Né(e) le :</span> {{ s.dateOfBirth ? s.dateOfBirth|date('d/m/Y') : '' }}</td>
+            <td class="center"><span class="lbl">Régime :</span> {{ reg and reg.isBoursier ? 'Boursier' : 'Non boursier' }}</td>
+        </tr>
+        <tr>
+            <td style="padding-left:40px">Effectif : {{ effectif }}</td>
+            <td class="center"><span class="lbl">Lieu de naissance :</span> {{ s.placeOfBirth ?: '' }}</td>
+            <td class="center"><span class="lbl">Affecté(e) :</span> {{ s.status == 'affecte' ? 'Oui' : 'Non' }}</td>
+        </tr>
+        <tr>
+            <td></td>
+            <td class="center" colspan="2" style="padding-bottom:3px"><span class="lbl">Nationalité :</span> {{ s.nationality ?: '' }}</td>
         </tr>
     </table>
 
     {# ── Tableau des notes ── #}
-    <table class="grades">
+    <table class="grades bx">
         <thead>
             <tr>
-                <th style="width:30%">Disciplines</th>
-                <th>Note</th>
-                <th>Coef.</th>
-                <th>Moy Coef.</th>
-                <th>Rang</th>
-                <th style="width:22%">Professeurs</th>
-                <th style="width:22%">Appréciations signatures</th>
+                <th style="width:27%">DISCIPLINES</th>
+                <th style="width:9%">Moy.</th>
+                <th style="width:7%">Coef.</th>
+                <th style="width:9%">Total</th>
+                <th style="width:9%">Rang</th>
+                <th style="width:16%">Appréciations</th>
+                <th>Professeurs</th>
             </tr>
         </thead>
         <tbody>
@@ -53,118 +98,122 @@
                     <tr>
                         <td class="disc">{{ row.name }}</td>
                         {% if row.nc %}
-                            <td class="c">NC</td><td class="c">NC</td><td class="c">NC</td><td class="c">NC</td>
-                            <td>{{ row.teacher ?: '' }}</td><td></td>
+                            <td class="c">NC</td><td class="c"></td><td class="c"></td><td class="c"></td><td class="appr"></td>
                         {% else %}
-                            <td class="c">{{ row.moy_bareme|number_format(row.moy_bareme == row.moy_bareme|round ? 0 : 2, ',', ' ') }} / {{ row.bareme }}</td>
-                            <td class="c">{{ row.coef|number_format(row.coef == row.coef|round ? 0 : 2, ',', ' ') }}</td>
-                            <td class="c">{{ row.moy_coef|number_format(2, ',', ' ') }}</td>
-                            <td class="c">{{ row.rank }} {{ row.rank == 1 ? 'er' : 'è' }}{{ row.ex ? ' EX' : '' }}</td>
-                            <td>{{ row.teacher ?: '' }}</td>
-                            <td>{{ row.appreciation }}</td>
+                            <td class="c">{{ m.num(row.moy_bareme) }}{% if row.bareme != 20 %} /{{ row.bareme }}{% endif %}</td>
+                            <td class="c">{{ m.num(row.coef) }}</td>
+                            <td class="c">{{ m.num(row.moy_coef) }}</td>
+                            <td class="c">{{ m.rank(row.rank, row.ex) }}</td>
+                            <td class="appr">{{ row.appreciation }}</td>
                         {% endif %}
+                        <td class="prof">{{ row.teacher ? row.teacher|upper : '' }}</td>
                     </tr>
-                    {# Composantes d'une matière parente (ex. FRANÇAIS) en sous-lignes. #}
+                    {# Composantes d'une matière parente (ex. Français) en sous-lignes. #}
                     {% for sub in row.subs|default([]) %}
                         <tr>
                             <td class="sub">{{ sub.name }}</td>
                             {% if sub.nc %}
-                                <td class="c">NC</td>
+                                <td class="c">NC</td><td class="c"></td><td class="c"></td><td class="c"></td><td class="appr"></td>
                             {% else %}
-                                <td class="c">{{ sub.moy_bareme|number_format(sub.moy_bareme == sub.moy_bareme|round ? 0 : 2, ',', ' ') }} / {{ sub.bareme }}</td>
+                                <td class="c">{{ m.num(sub.moy_bareme) }}{% if sub.bareme != 20 %} /{{ sub.bareme }}{% endif %}</td>
+                                <td class="c">{{ m.num(sub.coef|default(null)) }}</td>
+                                <td class="c">{{ m.num(sub.moy_coef|default(null)) }}</td>
+                                <td class="c">{{ m.rank(sub.rank|default(null), sub.ex|default(false)) }}</td>
+                                <td class="appr">{{ sub.appreciation|default('') }}</td>
                             {% endif %}
-                            <td class="c"></td><td class="c"></td><td class="c"></td><td></td><td></td>
+                            <td class="prof"></td>
                         </tr>
                     {% endfor %}
                 {% endfor %}
-                <tr class="bilan">
-                    <td class="disc">{{ group.label|upper }}</td>
-                    <td class="c"></td>
-                    <td class="c">{{ group.coef|number_format(group.coef == group.coef|round ? 0 : 2, ',', ' ') }}</td>
-                    <td class="c">{{ group.moy_coef|number_format(2, ',', ' ') }}</td>
-                    <td class="c">{% if group.average is not null %}{{ group.average|number_format(2, ',', ' ') }}/20{% endif %}</td>
-                    <td colspan="2"></td>
-                </tr>
+                {# Pas de bilan pour le groupe « Autres matières » (EDHC, EPS, Conduite…), comme sur le modèle. #}
+                {% if 'autre' not in (group.label|lower) %}
+                    <tr class="bilan">
+                        <td class="disc" colspan="2">BILAN {{ group.label|upper }}</td>
+                        <td class="c" colspan="3">{{ group.average is not null ? group.average|number_format(2, ',', ' ')|trim('0', 'right')|trim(',', 'right') : 'NC' }}</td>
+                        <td colspan="2" style="padding-left:12px">{% if group.rank %}RANG : {{ m.rank(group.rank, group.rank_ex) }}{% endif %}</td>
+                    </tr>
+                {% endif %}
             {% endfor %}
             <tr class="total">
-                <td class="disc">TOTAUX TRIMESTRE</td>
-                <td class="c"></td>
-                <td class="c">{{ total_coef|number_format(total_coef == total_coef|round ? 0 : 2, ',', ' ') }}</td>
-                <td class="c">{{ total_moy_coef|number_format(2, ',', ' ') }}</td>
-                <td colspan="3"></td>
+                <td class="right" colspan="2">TOTAUX :</td>
+                <td class="c">{{ m.num(total_coef) }}</td>
+                <td class="c">{{ m.num(total_moy_coef) }}</td>
+                <td colspan="3" style="background:#fff"></td>
             </tr>
         </tbody>
     </table>
 
-    {# ── Assiduité / Moyenne / Résultat classe ── #}
-    <table class="bottom">
+    {# ── Assiduité / Moyenne / Résultats de classe ── #}
+    <table class="bottom bx" style="margin-top:4px">
         <tr>
-            <td class="head" style="width:34%">Assiduité</td>
-            <td class="head" style="width:33%">Moyenne Trimestrielle</td>
-            <td class="head">Resultat de la classe</td>
+            <td class="head" style="width:33%">Assiduité</td>
+            <td class="head" style="width:31%">Moyenne {{ period_word }}</td>
+            <td class="head">Résultats de classe</td>
         </tr>
         <tr>
             <td>
-                Total d'heures d'absence : <b>{{ absence_total ?? 0 }} H</b><br>
-                Justifiées : <b>{{ absence_justified ?? 0 }} H</b><br>
-                Non justifiées : <b>{{ absence_unjustified ?? 0 }} H</b>
-                {% if (absence_penalty ?? 0) > 0 %}<br>Pénalité conduite : <b>− {{ absence_penalty }} pts</b>{% endif %}
+                <table class="nb"><tr>
+                    <td style="width:50%">Total d'heures d'absence : <span class="ul">{{ m.num(absence_total ?? 0) }}</span></td>
+                    <td>Justifiées : <span class="ul">{{ m.num(absence_justified ?? 0) }}</span><br>
+                        Non-justifiées : <span class="ul">{{ m.num(absence_unjustified ?? 0) }}</span></td>
+                </tr></table>
+                {% if (absence_penalty ?? 0) > 0 %}<div style="font-size:8.5px">Pénalité conduite : − {{ m.num(absence_penalty) }} pt(s)</div>{% endif %}
             </td>
-            <td>
+            <td class="center">
                 {% if general_average is not null %}
-                    <div class="moy-big">{{ general_average|number_format(2, ',', ' ') }}/20</div>
-                    <div class="center"><b>Rang : {{ general_rank }} {{ general_rank == 1 ? 'er' : 'è' }}{{ general_rank_ex ? ' EX' : '' }}/{{ effectif }}</b></div>
+                    <div class="moy-big">{{ general_average|number_format(2, ',', ' ') }} <span style="font-size:9px; font-weight:normal">/20</span></div>
+                    <div>Rang : <span class="ul"><b>{{ m.rank(general_rank, general_rank_ex) }}</b></span> sur <span class="ul"><b>{{ effectif }}</b></span></div>
                 {% else %}
                     <div class="moy-big">NC</div>
                 {% endif %}
-                <div class="center" style="margin-top:3px; border-top:1px solid #999; padding-top:2px;">
-                    Moyenne annuelle :
-                    {% if annual_average is not null %}
-                        <b>{{ annual_average|number_format(2, ',', ' ') }}/20</b>
-                        &nbsp;·&nbsp; Rang : <b>{{ annual_rank }} {{ annual_rank == 1 ? 'er' : 'è' }}{{ annual_rank_ex ? ' EX' : '' }}/{{ effectif }}</b>
-                    {% else %}
-                        <b>NC</b>
-                    {% endif %}
-                </div>
+                {% if annual_average is not null %}
+                    <div style="margin-top:2px; border-top:0.6pt solid #888; padding-top:1px; font-size:9px">
+                        Moy. annuelle : <b>{{ annual_average|number_format(2, ',', ' ') }}</b> — Rang : <b>{{ m.rank(annual_rank, annual_rank_ex) }}</b>
+                    </div>
+                {% endif %}
             </td>
-            <td>
-                Moy de classe : <b>{{ class_average is not null ? class_average|number_format(2, ',', ' ') : '—' }}</b><br>
-                Moyenne mini : <b>{{ class_min is not null ? class_min|number_format(class_min == class_min|round ? 0 : 2, ',', ' ') : '—' }}</b><br>
-                Moyenne maxi : <b>{{ class_max is not null ? class_max|number_format(class_max == class_max|round ? 0 : 2, ',', ' ') : '—' }}</b>
+            <td style="padding:0">
+                <table class="nb"><tr>
+                    <td style="width:50%; border-right:0.8pt solid #000 !important">Moyenne générale de la classe : {{ class_average is not null ? class_average|number_format(2, ',', ' ') : '—' }}</td>
+                    <td>Moyenne mini : {{ class_min is not null ? class_min|number_format(2, ',', ' ') : '—' }}<br>
+                        Moyenne maxi : {{ class_max is not null ? class_max|number_format(2, ',', ' ') : '—' }}</td>
+                </tr></table>
             </td>
         </tr>
     </table>
 
-    {# ── Mention / Appréciation / Signatures ── #}
-    <table class="bottom">
+    {# ── Mentions / Appréciation du conseil / Chef d'établissement ── #}
+    {% set ga = general_average %}
+    <table class="bottom bx">
         <tr>
-            <td class="head" style="width:34%">Mention du conseil de classe</td>
-            <td class="head" style="width:33%">Appréciation du conseil de classe :</td>
-            <td class="head">Nom / Signature et cachet du chef d'Etablissement</td>
+            <td class="head" style="width:33%">Mentions du conseil de classe</td>
+            <td class="head" style="width:31%">Appréciations du conseil de classe</td>
+            <td class="head">Chef d'Etablissement</td>
         </tr>
         <tr>
-            <td>
-                <div class="center underline" style="margin:2px 0;">DISTINCTIONS</div>
-                <div><span class="chk">{{ general_average is not null and general_average >= 16 ? 'X' : '' }}</span>Tableau d'honneur + Félicitations</div>
-                <div><span class="chk">{{ general_average is not null and general_average >= 14 and general_average < 16 ? 'X' : '' }}</span>Tableau d'honneur + Encouragement</div>
-                <div><span class="chk">{{ general_average is not null and general_average >= 12 and general_average < 14 ? 'X' : '' }}</span>Tableau d'honneur</div>
-                <div class="center underline" style="margin:4px 0 2px;">SANCTIONS</div>
-                <div><span class="chk">&nbsp;</span>Avertissement Travail</div>
-                <div><span class="chk">&nbsp;</span>Avertissement Conduite</div>
-                <div><span class="chk">&nbsp;</span>Blâme Travail</div>
-                <div><span class="chk">&nbsp;</span>Blâme Conduite</div>
+            <td class="mentions" style="height:180px">
+                <div class="sec">DISTINCTIONS</div>
+                <div><span class="chk">{{ ga is not null and ga >= 16 ? 'X' : '' }}</span>Tableau d'Honneur + Félicitations</div>
+                <div><span class="chk">{{ ga is not null and ga >= 14 and ga < 16 ? 'X' : '' }}</span>Tableau d'Honneur + Encouragements</div>
+                <div><span class="chk">{{ ga is not null and ga >= 12 and ga < 14 ? 'X' : '' }}</span>Tableau d'Honneur</div>
+                <div class="sec">SANCTIONS</div>
+                <div><span class="chk"></span>Avertissement travail</div>
+                <div><span class="chk"></span>Avertissement conduite</div>
+                <div><span class="chk"></span>Blâme travail</div>
+                <div><span class="chk"></span>Blâme conduite</div>
             </td>
-            <td>
-                <div style="min-height:60px;"></div>
-                <div class="center">Nom / Signature du professeur principal</div>
+            <td class="center">
+                <div style="font-size:13px; font-style:italic; margin-top:20px; height:70px">{{ general_appreciation|default('') }}</div>
+                <div style="font-style:italic" class="ul">Nom/Signature du professeur principal</div>
+                <div style="margin-top:45px"><b>{{ main_teacher|default(null) ? main_teacher|upper : '' }}</b></div>
             </td>
-            <td>
-                <div style="min-height:46px;"></div>
-                <div class="right">{% if s.school and s.school.director %}{{ s.school.director }}{% if director_role %} — ({{ director_role }}){% endif %}{% elseif director_role %}({{ director_role }}){% endif %}</div>
-                <div class="right">{{ city }} le {{ generated_at|date('d/m/Y') }}</div>
+            <td class="center">
+                <div style="margin-top:12px; font-size:9px">{% if city %}Fait à {{ city }}, le{% else %}Fait le{% endif %} {{ generated_at|date('d/m/Y') }}</div>
+                <div class="director-title" style="margin-top:10px">{{ director_role|default('Le Directeur des Etudes') }}</div>
+                <div style="height:70px; margin-top:4px">{% if cachet_data|default(null) %}<img class="cachet" src="{{ cachet_data }}" alt="">{% endif %}</div>
+                <div><b>{{ sc and sc.director ? sc.director|upper : '' }}</b></div>
             </td>
         </tr>
     </table>
 
 </div>
-</td></tr></tbody></table>

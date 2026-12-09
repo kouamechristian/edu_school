@@ -402,6 +402,7 @@ class GradeCalculationService
 
             if (!isset($groupsByKey[$typeKey])) {
                 $groupsByKey[$typeKey] = [
+                    'key' => $typeKey,
                     'label' => $type?->getLabel() ?: 'Autres matières',
                     'order' => $type?->getOrderNumber() ?? 9999,
                     'rows' => [],
@@ -419,17 +420,31 @@ class GradeCalculationService
                 $mc = 0.0;
                 $cf = 0.0;
                 $baremeP = null;
+                $parentTeacher = null;
                 foreach ($equivGroup[$eqId] as $sidc) {
                     $comp = $subjectById[$sidc];
                     $bC = $baremeBySubject[$sidc] ?? 20;
                     $baremeP = $baremeP ?? $bC;
+                    $parentTeacher = $parentTeacher ?? ($teacherBySubject[$sidc] ?? null);
                     $nb = $subjectNotes[$sidc][$student->getId()] ?? null;
                     if ($nb === null) {
                         $subs[] = ['name' => $comp->getName(), 'nc' => true];
                         continue;
                     }
                     $coefC = (float) $comp->getCoefficient();
-                    $subs[] = ['name' => $comp->getName(), 'nc' => false, 'moy_bareme' => $nb, 'bareme' => $bC];
+                    $subRank = $this->rankAmong($subjectNotes[$sidc] ?? [], $student->getId());
+                    $subs[] = [
+                        'name' => $comp->getName(),
+                        'nc' => false,
+                        'moy_bareme' => $nb,
+                        'bareme' => $bC,
+                        'coef' => $coefC,
+                        'moy_coef' => round($nb * $coefC, 2),
+                        'rank' => $subRank['rank'],
+                        'ex' => $subRank['ex'],
+                        'appreciation' => $this->getAppreciation($bC > 0 ? $nb * 20 / $bC : $nb),
+                        'teacher' => $teacherBySubject[$sidc] ?? null,
+                    ];
                     $mc += $nb * $coefC;
                     $cf += $coefC;
                 }
@@ -449,7 +464,7 @@ class GradeCalculationService
                         'moy_coef' => round($mc, 2),
                         'rank' => $rankInfo['rank'],
                         'ex' => $rankInfo['ex'],
-                        'teacher' => null,
+                        'teacher' => $parentTeacher,
                         'appreciation' => $this->getAppreciation($avg20),
                         'conduite' => false,
                         'subs' => $subs,
@@ -461,7 +476,7 @@ class GradeCalculationService
                     $totalCoef += $cf;
                     $totalMoyCoef += $mc;
                 } else {
-                    $row = ['name' => $parentName, 'nc' => true, 'teacher' => null, 'subs' => $subs];
+                    $row = ['name' => $parentName, 'nc' => true, 'teacher' => $parentTeacher, 'subs' => $subs];
                     $rows[] = $row;
                     $groupsByKey[$typeKey]['rows'][] = $row;
                 }
@@ -520,6 +535,36 @@ class GradeCalculationService
         }
         unset($g);
 
+        // Rang de l'élève dans chaque bilan (type de matière) parmi la classe :
+        // moyenne pondérée Σ(note × coef) / Σ(coef) des matières du type.
+        $groupAverages = []; // typeKey => [studentId => moyenne du bilan]
+        foreach ($classStudents as $cs) {
+            $acc = [];
+            foreach ($subjects as $subject) {
+                $n = $subjectNotes[$subject->getId()][$cs->getId()] ?? null;
+                if ($n === null) {
+                    continue;
+                }
+                $tk = $subject->getType()?->getId() ?? 0;
+                $c = (float) $subject->getCoefficient();
+                $acc[$tk]['p'] = ($acc[$tk]['p'] ?? 0.0) + $n * $c;
+                $acc[$tk]['c'] = ($acc[$tk]['c'] ?? 0.0) + $c;
+            }
+            foreach ($acc as $tk => $a) {
+                if ($a['c'] > 0) {
+                    $groupAverages[$tk][$cs->getId()] = round($a['p'] / $a['c'], 2);
+                }
+            }
+        }
+        foreach ($groups as &$g) {
+            $gr = $g['average'] !== null
+                ? $this->rankAmong($groupAverages[$g['key']] ?? [], $student->getId())
+                : ['rank' => null, 'ex' => false];
+            $g['rank'] = $gr['rank'] ?: null;
+            $g['rank_ex'] = $gr['ex'];
+        }
+        unset($g);
+
         $generalAverage = $totalCoef > 0 ? round($totalMoyCoef / $totalCoef, 2) : null;
 
         // Rang général + statistiques de classe.
@@ -566,6 +611,7 @@ class GradeCalculationService
             'class_max' => \count($validGenerals) > 0 ? max($validGenerals) : null,
             'graded_count' => \count($validGenerals),
             'mention' => $generalAverage !== null ? $this->getMention($generalAverage) : null,
+            'general_appreciation' => $generalAverage !== null ? $this->getAppreciation($generalAverage) : null,
             'honneur' => $generalAverage !== null && $generalAverage >= 12,
             'encouragement' => $generalAverage !== null && $generalAverage >= 14,
             'felicitations' => $generalAverage !== null && $generalAverage >= 16,

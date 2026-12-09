@@ -21,7 +21,7 @@ class GradeType extends AbstractType
                 'attr' => [
                     'class' => 'form-control',
                     'placeholder' => '0.00',
-                    'step' => '0.25',
+                    'step' => '0.01',
                 ],
             ])
             ->add('status', ChoiceType::class, [

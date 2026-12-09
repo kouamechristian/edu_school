@@ -60,7 +60,7 @@
                                             <td class="fw-semibold">{{ student.fullName }}</td>
                                             <td>
                                                 <input type="number" name="grades[{{ student.id }}][value]"
-                                                       class="form-control form-control-sm grade-input" step="0.25" min="0"
+                                                       class="form-control form-control-sm grade-input" step="0.01" min="0"
                                                        max="{{ evaluation.maxGrade }}"
                                                        data-target="appr-{{ student.id }}"
                                                        {% if not editable %}readonly{% endif %}
@@ -142,7 +142,7 @@
                     <ul class="small mb-0 ps-3">
                         <li>Saisissez la note de l'élève (sur {{ evaluation.maxGrade }})</li>
                         <li>L'appréciation est calculée automatiquement</li>
-                        <li>Utilisez 0.25 pour les quarts de points</li>
+                        <li>Note décimale acceptée (ex. 18.71), jusqu'à 2 chiffres après la virgule</li>
                         <li>Laissez vide si l'élève n'est pas encore noté</li>
                         <li>Cliquez sur « Enregistrer » pour sauvegarder</li>
                     </ul>

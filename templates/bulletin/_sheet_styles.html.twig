@@ -1,44 +1,68 @@
-{# Styles partagés du bulletin (modèle officiel). Inclus une seule fois dans le
-   <head> : par le PDF individuel (sheet_pdf.html.twig) et par l'impression
-   groupée (printAll), afin que les deux rendus soient identiques. #}
+{# Styles partagés du bulletin (modèle officiel « Bulletin trimestriel de notes »).
+   Inclus une seule fois dans le <head> : par le PDF individuel (sheet_pdf.html.twig)
+   et par l'impression groupée (printAll), afin que les deux rendus soient identiques. #}
 <style>
-    @page { margin: 16px 18px; }
-    html, body { height: 100%; }
-    body { font-family: Helvetica, Arial, sans-serif; font-size: 8px; color: #000; }
+    @page { margin: 22px 26px 46px 26px; }
+    body { margin: 0; }
+    body { font-family: "Times New Roman", Times, serif; font-size: 9px; color: #000; }
 
-    /* Ancrage dans le tiers supérieur : la table occupe toute la hauteur de la
-       page, le bulletin est aligné en haut avec un léger décalage (il commence
-       dans le tiers supérieur, sans être collé au bord ni descendre au centre). */
-    table.vcenter { width: 100%; height: 100%; border-collapse: collapse; }
-    td.vcell { border: 0; padding: 170px 0 0 0; vertical-align: top; }
     table { border-collapse: collapse; width: 100%; }
-    td, th { border: 0.7pt solid #000; padding: 2px 4px; vertical-align: top; }
-    .noborder, .noborder td { border: 0; }
+    td, th { padding: 1px 3px; vertical-align: middle; }
+    .bx td, .bx th, td.bx { border: 0.8pt solid #000; }
+    .nb, .nb td { border: 0 !important; }
     b { font-weight: bold; }
-    .title td { font-weight: bold; font-size: 9px; }
     .right { text-align: right; }
     .center { text-align: center; }
-    .ident td { font-size: 8px; }
-    .ident .name { font-weight: bold; font-size: 9px; }
-    .photo { width: 70px; text-align: center; vertical-align: middle; }
-    .photo img { max-height: 70px; max-width: 64px; }
+    .c { text-align: center; }
+    .ul { text-decoration: underline; }
+    .sans { font-family: Helvetica, Arial, sans-serif; }
 
-    table.grades th { background: #f0f0f0; font-weight: bold; text-align: center; font-size: 7.5px; }
-    table.grades td { font-size: 7.5px; }
+    .sheet { width: 100%; }
+
+    /* ── En-tête ministère / titre / année ── */
+    .hd td { vertical-align: top; }
+    .hd .ministry { font-size: 8.5px; text-align: center; line-height: 1.15; text-transform: uppercase; }
+    .hd .ministry .bar { width: 45%; margin: 3px auto 2px; border-top: 0.8pt solid #000; }
+    .hd .title { text-align: center; font-weight: bold; font-size: 14px; }
+    .hd .title .period { font-family: Helvetica, Arial, sans-serif; font-size: 14px; }
+    .hd .year { text-align: center; font-size: 13px; }
+
+    /* ── Établissement ── */
+    .etab td { vertical-align: middle; }
+    .etab .logo { width: 62px; text-align: center; }
+    .etab .logo img { max-width: 56px; max-height: 50px; }
+    .etab .name { font-size: 13px; font-weight: bold; }
+    .etab .qr { width: 62px; text-align: center; }
+    .etab .qr img { width: 52px; height: 52px; }
+
+    /* ── Identité élève ── */
+    table.ident { border: 0.8pt solid #000; border-top: 0; }
+    .ident td { vertical-align: top; font-size: 11px; padding: 2px 4px; }
+    .ident .sname { font-family: Helvetica, Arial, sans-serif; font-size: 13px; font-weight: bold; padding-top: 3px; }
+    .ident .lbl { font-size: 9.5px; }
+    .ident .photo { width: 80px; text-align: center; vertical-align: middle; }
+    .ident .photo img { max-width: 76px; max-height: 84px; }
+
+    /* ── Tableau des notes ── */
+    table.grades { font-family: Helvetica, Arial, sans-serif; }
+    table.grades th { font-weight: bold; text-align: center; font-size: 9px; padding: 2px 3px; }
+    table.grades td { font-size: 8.5px; font-weight: bold; padding: 2px 3px; }
     table.grades td.disc { text-align: left; }
-    table.grades td.sub { padding-left: 10px; font-style: italic; }
-    table.grades td.c { text-align: center; }
-    table.grades tr.bilan td { background: #e9e9e9; font-weight: bold; }
-    table.grades tr.bilan td.disc { text-align: left; }
-    table.grades tr.total td { font-weight: bold; }
+    table.grades td.sub { padding-left: 18px; }
+    table.grades td.appr, table.grades td.prof { font-size: 7.5px; }
+    table.grades tr.bilan td { background: #e3e3e3; font-size: 11px; padding: 2px 3px; }
+    table.grades tr.total td { background: #e3e3e3; font-size: 11px; }
 
-    .bottom td { vertical-align: top; }
-    .bottom .head { font-weight: bold; text-decoration: underline; text-align: center; }
-    .moy-big { text-align: center; font-weight: bold; font-size: 12px; }
-    .chk { display: inline-block; width: 7px; height: 7px; border: 0.7pt solid #000; text-align: center; line-height: 7px; font-size: 7px; margin-right: 3px; }
-    .underline { text-decoration: underline; }
+    /* ── Blocs du bas ── */
+    .bottom td { vertical-align: top; font-size: 10px; }
+    .bottom .head { font-weight: bold; text-decoration: underline; text-align: center; font-size: 11px; }
+    .moy-big { text-align: center; font-weight: bold; font-size: 14px; font-family: Helvetica, Arial, sans-serif; }
+    .chk { display: inline-block; width: 8px; height: 8px; border: 0.8pt solid #000; text-align: center; line-height: 8px; font-size: 8px; margin-right: 4px; }
+    .mentions div { margin: 2px 0; }
+    .mentions .sec { font-weight: bold; text-decoration: underline; margin-top: 4px; }
+    .director-title { font-family: Helvetica, Arial, sans-serif; font-weight: bold; font-size: 11px; text-align: center; }
+    .cachet { max-width: 90px; max-height: 60px; }
 
-    /* Conteneur centré : le bulletin occupe la pleine largeur utile et reste
-       centré horizontalement sur la page (marges @page symétriques). */
-    .sheet { width: 100%; margin: 0 auto; }
+    /* ── Pied de page ── */
+    .foot { position: fixed; left: 0; right: 0; bottom: -32px; font-family: Helvetica, Arial, sans-serif; text-align: center; font-size: 7.5px; line-height: 1.3; }
 </style>
