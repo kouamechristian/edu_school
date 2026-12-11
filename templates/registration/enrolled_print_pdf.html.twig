@@ -25,6 +25,9 @@
         table.students td.num { text-align: center; width: 30px; }
         table.students td.age { text-align: center; width: 55px; font-weight: bold; }
         table.students td.center { text-align: center; }
+        table.students td.photo { text-align: center; width: 44px; padding: 2px; }
+        table.students td.photo img { width: 36px; height: 42px; }
+        table.students td.photo .no-photo { width: 36px; height: 42px; line-height: 42px; margin: 0 auto; border: 0.5px dashed #999; color: #999; font-size: 9px; }
         .empty { text-align: center; padding: 20px; }
         .footer { width: 100%; margin-top: 24px; font-size: 12px; }
         .footer td { vertical-align: top; }
@@ -63,6 +66,7 @@
             <thead>
                 <tr>
                     <th>N°</th>
+                    <th>Photo</th>
                     <th>Âge</th>
                     <th>Noms et Prénoms</th>
                     <th>Sexe</th>
@@ -74,6 +78,7 @@
                 {% for s in group.students %}
                 <tr>
                     <td class="num">{{ loop.index }}</td>
+                    <td class="photo">{% if s.photo %}<img src="{{ s.photo }}" alt="">{% else %}<div class="no-photo">—</div>{% endif %}</td>
                     <td class="age">{{ s.age is not null ? s.age ~ ' ans' : '—' }}</td>
                     <td>{{ s.lastName }} {{ s.firstName }}</td>
                     <td class="center">{{ s.gender ?: '—' }}</td>

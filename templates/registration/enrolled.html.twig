@@ -89,6 +89,7 @@
                             {% if is_granted('ROLE_SUPER_ADMIN') %}
                             <th class="no-print" style="width:1%"><input type="checkbox" class="form-check-input" data-bulk-check-all="bulkDeleteRegistrations" title="Tout sélectionner"></th>
                             {% endif %}
+                            <th style="width:1%">Photo</th>
                             <th>Mle interne</th>
                             <th>Mle national</th>
                             <th>Élève</th>
@@ -108,6 +109,13 @@
                             {% if is_granted('ROLE_SUPER_ADMIN') %}
                             <td class="no-print"><input type="checkbox" class="form-check-input js-bulk-check" name="ids[]" value="{{ r.id }}" form="bulkDeleteRegistrations"></td>
                             {% endif %}
+                            <td>
+                                {% if r.student.photo %}
+                                    <img src="{{ asset(r.student.photo) }}" alt="Photo de {{ r.student.firstName }}" class="rounded-circle border" style="width:40px;height:40px;object-fit:cover;" loading="lazy">
+                                {% else %}
+                                    <div class="rounded-circle bg-secondary-subtle text-secondary d-inline-flex align-items-center justify-content-center fw-semibold" style="width:40px;height:40px;font-size:.8rem;">{{ ((r.student.lastName|first) ~ (r.student.firstName|first))|upper }}</div>
+                                {% endif %}
+                            </td>
                             <td><span class="fw-semibold text-primary">{{ r.student.matriculeInterne ?: '—' }}</span></td>
                              <td><span class="fw-semibold text-primary">{{ r.student.matriculeNational ?: '—' }}</span></td>
                             <td class="fw-semibold">{{ r.student.lastName }} {{ r.student.firstName }}</td>
@@ -142,7 +150,7 @@
                         </tr>
                         {% else %}
                         <tr>
-                            <td colspan="12">
+                            <td colspan="13">
                                 {% from 'components/macros.html.twig' import empty_state %}
                                 {{ search ? empty_state('fa-user-slash', 'Aucun résultat', 'Aucun inscrit ne correspond à « ' ~ search ~ ' ».') : empty_state('fa-user-slash', 'Aucun inscrit', 'Aucun élève n\'est inscrit pour l\'année scolaire courante.') }}
                             </td>
