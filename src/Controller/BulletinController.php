@@ -706,8 +706,9 @@ Moyenne : %s/20 - Rang : %s/%s",
     private function studentPhotoDataUri(Student $student): ?string
     {
         // Redressée (orientation EXIF) et recadrée au format photo d'identité.
-        return $this->idPhotoRenderer->dataUri($student->getPhoto())
-            ?? $this->idPhotoRenderer->dataUri($student->getPreRegistration()?->getPhoto());
+        // Ratio 3:4 = celui du cadre photo du bulletin (96×128, _sheet_styles).
+        return $this->idPhotoRenderer->dataUri($student->getPhoto(), 240, 320)
+            ?? $this->idPhotoRenderer->dataUri($student->getPreRegistration()?->getPhoto(), 240, 320);
     }
 
     private function imageDataUri(?string $relativePath): ?string

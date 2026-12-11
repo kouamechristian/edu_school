@@ -295,6 +295,25 @@ class GradeCalculationService
                 }
             }
         }
+        // L'enseignant choisi sur les évaluations de la classe pour la période prime sur
+        // celui du cours (repli) : tri par date croissante, la plus récente l'emporte.
+        $evaluationsWithTeacher = $this->entityManager->createQueryBuilder()
+            ->select('e')
+            ->from(\App\Entity\Evaluation::class, 'e')
+            ->andWhere('e.classroom = :classroom')
+            ->andWhere('e.period = :period')
+            ->andWhere('e.teacher IS NOT NULL')
+            ->setParameter('classroom', $classroomId)
+            ->setParameter('period', $periodId)
+            ->orderBy('e.date', 'ASC')
+            ->addOrderBy('e.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+        foreach ($evaluationsWithTeacher as $evaluation) {
+            if ($evaluation->getSubject()) {
+                $teacherBySubject[$evaluation->getSubject()->getId()] = $evaluation->getTeacher()->getFullName();
+            }
+        }
 
         // Barème par matière (« note sur bulletin », 20 par défaut), matières de conduite,
         // et regroupement par matière équivalente partagée (ex. Composition / Expression

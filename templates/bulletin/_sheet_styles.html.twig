@@ -40,9 +40,11 @@
     .ident td { vertical-align: top; font-size: 11px; padding: 2px 4px; }
     .ident .sname { font-family: Helvetica, Arial, sans-serif; font-size: 13px; font-weight: bold; padding-top: 3px; }
     .ident .lbl { font-size: 9.5px; }
-    .ident .photo { width: 84px; padding: 4px 6px; text-align: center; vertical-align: middle; border-left: 0.8pt solid #000; }
-    .ident .photo img { display: block; width: 70px; height: 84px; margin: 0 auto; border: 0.8pt solid #000; }
-    .ident .photo-empty { width: 68px; height: 82px; margin: 0 auto; border: 0.6pt dashed #999; color: #999; font-size: 8px; line-height: 82px; text-align: center; font-family: Helvetica, Arial, sans-serif; }
+    /* Photo pleine cellule : 96×128 (3:4), même ratio que le recadrage serveur
+       (IdPhotoRenderer, 240×320) → aucune déformation. Sa hauteur fixe celle du bloc. */
+    .ident .photo { width: 96px; padding: 0; text-align: center; vertical-align: middle; border-left: 0.8pt solid #000; }
+    .ident .photo img { display: block; width: 96px; height: 128px; margin: 0; }
+    .ident .photo-empty { width: 96px; height: 128px; color: #999; font-size: 8px; line-height: 128px; text-align: center; font-family: Helvetica, Arial, sans-serif; }
 
     /* ── Tableau des notes ── */
     table.grades { font-family: Helvetica, Arial, sans-serif; }
