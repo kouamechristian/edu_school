@@ -18,6 +18,9 @@ use App\Service\SchoolContextService;
 use Doctrine\ORM\EntityManagerInterface;
 use Dompdf\Dompdf;
 use App\Service\IdPhotoRenderer;
+use App\Service\MoyennesExcelExporter;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Dompdf\Options;
 use Endroid\QrCode\QrCode;
 use Endroid\QrCode\Writer\PngWriter;
@@ -503,6 +506,45 @@ class BulletinController extends AbstractController
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => sprintf('inline; filename="BULLETINS_%s.pdf"', $level->getName()),
         ]);
+    }
+
+    /**
+     * Téléchargement Excel des moyennes de la période au format du fichier d'import
+     * de la plateforme officielle (une classe via ?classroom=, sinon tout le niveau).
+     */
+    #[Route('/{id}/moyennes-excel', name: 'admin_bulletin_averages_excel', requirements: ['id' => '\d+'], methods: ['GET'])]
+    public function averagesExcel(
+        Request $request,
+        Bulletin $bulletin,
+        ClassroomRepository $classroomRepository,
+        MoyennesExcelExporter $exporter
+    ): Response {
+        $level = $bulletin->getLevel();
+        $period = $bulletin->getPeriod();
+        $school = $bulletin->getSchool();
+        if (!$level || !$period || !$school) {
+            throw $this->createNotFoundException();
+        }
+
+        $classroom = null;
+        if ($classroomId = $request->query->getInt('classroom')) {
+            $classroom = $classroomRepository->find($classroomId);
+            if (!$classroom || $classroom->getLevel()?->getId() !== $level->getId()) {
+                throw $this->createNotFoundException('Classe inconnue pour ce niveau.');
+            }
+        }
+
+        $export = $exporter->build($period, $level, $school, $classroom);
+        $spreadsheet = $export['spreadsheet'];
+
+        $response = new StreamedResponse(static function () use ($spreadsheet) {
+            (new Xlsx($spreadsheet))->save('php://output');
+        });
+        $response->headers->set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $response->headers->set('Content-Disposition', 'attachment; filename="' . $export['filename'] . '"');
+        $response->headers->set('Cache-Control', 'max-age=0');
+
+        return $response;
     }
 
     /**

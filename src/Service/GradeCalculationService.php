@@ -680,6 +680,10 @@ class GradeCalculationService
                         ?? $this->subjectAbbreviation($subject->getName())
                         ?? ($parent ?: $subject->getName()),
                     'order' => $subject->getBulletinOrderNumber() ?? 9999,
+                    // Nom complet (matière parente sinon matière) et barème de la
+                    // colonne : servent à l'export Excel des moyennes (ramenées sur 20).
+                    'name' => $parent ?: $subject->getName(),
+                    'bareme' => $baremeBySid[$sid],
                     'subjectIds' => [],
                     'conduite' => false,
                 ];
