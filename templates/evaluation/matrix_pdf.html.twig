@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    {# Matrice des moyennes d'une classe pour une période (A4 paysage). #}
+    <style>
+        @page { margin: 18px 18px 26px 18px; }
+        body { font-family: "Times New Roman", Times, serif; font-size: 9px; color: #000; }
+        table { border-collapse: collapse; width: 100%; }
+
+        table.hd td { vertical-align: top; border: 0; }
+        .ministry { text-align: center; font-weight: bold; font-size: 9px; line-height: 1.2; text-transform: uppercase; }
+        .bar { width: 30%; margin: 3px auto; border-top: 0.8pt solid #000; }
+        .logo img { max-width: 60px; max-height: 50px; }
+        .school { font-weight: bold; font-size: 10.5px; text-transform: uppercase; }
+        .contact { font-weight: bold; font-size: 9px; }
+        .rci { text-align: center; font-weight: bold; font-size: 9.5px; }
+        .devise { text-align: center; font-style: italic; font-size: 8.5px; }
+        .meta { text-align: right; font-weight: bold; font-size: 10px; }
+
+        .title { width: 32%; margin: 4px auto 0; border: 1pt solid #000; padding: 5px 0; text-align: center; font-weight: bold; font-size: 14px; }
+        .subtitle { text-align: center; font-weight: bold; font-size: 9px; margin-top: 3px; text-transform: uppercase; }
+        .pp { font-weight: bold; font-size: 10px; border-left: 3px solid #1f3a68; padding-left: 4px; margin: 4px 0 3px; }
+
+        table.mx { font-family: Helvetica, Arial, sans-serif; }
+        table.mx th { background: #1f3a68; color: #fff; font-size: 7.5px; font-weight: bold; padding: 4px 2px; text-align: center; border: 0.6pt solid #1f3a68; }
+        table.mx td { border-bottom: 0.5pt solid #c8cdd6; padding: 2.5px 2px; font-size: 8.5px; text-align: center; }
+        table.mx td.l { text-align: left; white-space: nowrap; }
+        table.mx td.mat { font-weight: bold; }
+        table.mx td.rk { font-size: 6.5px; color: #333; text-align: left; padding-left: 1px; }
+        table.mx td.gen { font-weight: bold; background: #eef1f6; }
+        table.mx tr.foot td { background: #e3e7ee; font-weight: bold; border-top: 0.8pt solid #1f3a68; }
+        table.mx tr:nth-child(even) td { background: #f7f8fa; }
+        table.mx tr:nth-child(even) td.gen { background: #e6eaf1; }
+
+        .edited { position: fixed; bottom: -14px; left: 0; font-size: 7px; font-style: italic; }
+    </style>
+</head>
+<body>
+{% macro num(v) %}{% if v is null %}{% elseif v == 0 %}0{% else %}{{ v|number_format(2, '.', ' ')|trim('0', 'right')|trim('.', 'right') }}{% endif %}{% endmacro %}
+{% macro rank(r) %}{% if r and r.rank %}{{ r.rank }}{{ r.ex ? 'ex' : (r.rank == 1 ? 'er' : 'e') }}{% endif %}{% endmacro %}
+{% import _self as m %}
+
+<div class="edited">Édité le {{ generated_at|date('d/m/Y à H:i:s') }}</div>
+
+{# ── En-tête ── #}
+<table class="hd">
+    <tr>
+        <td style="width:34%">
+            <div class="ministry">{{ school.sousTutelle ? school.sousTutelle|nl2br : "Ministère de l'Education Nationale, de l'Alphabétisation et de l'Enseignement Technique" }}</div>
+            <div class="bar"></div>
+            <div class="center logo" style="text-align:center">{% if logo_data %}<img src="{{ logo_data }}" alt="">{% endif %}</div>
+            <div class="school">{{ school.name }}</div>
+            {% if school.phone %}<div class="contact">Tél : {{ school.phone }}</div>{% endif %}
+            {% if school.email %}<div class="contact">Email : {{ school.email }}</div>{% endif %}
+        </td>
+        <td></td>
+        <td style="width:30%">
+            <div class="rci">REPUBLIQUE DE COTE D'IVOIRE</div>
+            <div class="devise">Union - Discipline - Travail</div>
+            <div class="bar"></div>
+            <div style="height:38px"></div>
+            <div class="meta">Année Scolaire : {{ school_year ? school_year.name : '' }}</div>
+            <div class="meta" style="margin-top:6px; font-weight:normal">Code : <b>{{ school.code }}</b></div>
+        </td>
+    </tr>
+</table>
+
+<div class="title">MATRICE DES MOYENNES</div>
+<div class="subtitle">{{ classroom.name }} - {{ period.name }}</div>
+<div class="pp">PP : {{ main_teacher ? main_teacher|upper : '' }}</div>
+
+{# ── Matrice ── #}
+<table class="mx">
+    <thead>
+        <tr>
+            <th style="width:16px">N°</th>
+            <th style="width:62px">MATRICULE</th>
+            <th>NOM ET PRÉNOMS</th>
+            <th style="width:20px">RED</th>
+            {% for col in columns %}<th colspan="2">{{ (col.label ?? col.code)|upper }}</th>{% endfor %}
+            <th colspan="2" style="width:58px">MOY. GLE</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for r in rows %}
+            {% set st = r.student %}
+            <tr>
+                <td>{{ loop.index }}</td>
+                <td class="l mat">{{ st.matriculeNational ?: st.matriculeInterne }}</td>
+                <td class="l">{{ (st.lastName ~ ' ' ~ st.firstName)|upper|slice(0, 38) }}</td>
+                <td>{{ r.repeating ? 'R' : '' }}</td>
+                {% for col in columns %}
+                    {% set v = r.cells[col.code] ?? null %}
+                    <td>{{ v is null ? 'nc' : m.num(v) }}</td>
+                    <td class="rk">{{ v is null ? 'nc' : m.rank(r.ranks[col.code] ?? null) }}</td>
+                {% endfor %}
+                <td class="gen">{{ r.moy is null ? 'nc' : r.moy|number_format(2, '.', ' ') }}</td>
+                <td class="gen rk">{{ r.rang ? r.rang ~ (r.ex ? 'ex' : (r.rang == 1 ? 'er' : 'e')) : '' }}</td>
+            </tr>
+        {% else %}
+            <tr><td colspan="{{ 6 + columns|length * 2 }}">Aucun élève dans cette classe.</td></tr>
+        {% endfor %}
+        <tr class="foot">
+            <td colspan="4">MOY. CLASSE</td>
+            {% for col in columns %}
+                {% set a = column_averages[col.code] ?? null %}
+                <td colspan="2">{{ a is null ? '-' : a|number_format(2, '.', ' ') }}</td>
+            {% endfor %}
+            <td colspan="2">{{ class_average is null ? '-' : class_average|number_format(2, '.', ' ') }}</td>
+        </tr>
+    </tbody>
+</table>
+</body>
+</html>

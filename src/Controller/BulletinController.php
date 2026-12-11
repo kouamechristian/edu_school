@@ -687,13 +687,23 @@ Moyenne : %s/20 - Rang : %s/%s",
             'classroom' => $classroom,
             'registration' => $registration,
             'main_teacher' => $classroom?->getMainTeacher()?->getFullName(),
-            'photo_data' => $this->imageDataUri($student->getPhoto()),
+            'photo_data' => $this->studentPhotoDataUri($student),
             'logo_data' => $this->imageDataUri($school?->getLogo()),
             'cachet_data' => $this->imageDataUri($school?->getCachetDirection()),
             'qr_data' => $qrData,
             'city' => $school?->getAddress() ?: '',
             'director_role' => 'Le Directeur des Etudes',
         ];
+    }
+
+    /**
+     * Photo de l'élève pour le bulletin : celle de la fiche élève, sinon celle de
+     * sa préinscription d'origine.
+     */
+    private function studentPhotoDataUri(Student $student): ?string
+    {
+        return $this->imageDataUri($student->getPhoto())
+            ?? $this->imageDataUri($student->getPreRegistration()?->getPhoto());
     }
 
     private function imageDataUri(?string $relativePath): ?string
@@ -706,6 +716,21 @@ Moyenne : %s/20 - Rang : %s/%s",
             return null;
         }
         $mime = mime_content_type($path) ?: 'image/png';
+
+        // Dompdf ne lit que JPEG / PNG / GIF : les autres formats (WebP, BMP…) sont
+        // convertis en JPEG via GD lorsque c'est possible.
+        if (!\in_array($mime, ['image/jpeg', 'image/png', 'image/gif'], true)) {
+            $image = function_exists("imagecreatefromstring") ? @imagecreatefromstring((string) file_get_contents($path)) : false;
+            if ($image === false) {
+                return null;
+            }
+            ob_start();
+            imagejpeg($image, null, 85);
+            $jpeg = (string) ob_get_clean();
+            imagedestroy($image);
+
+            return 'data:image/jpeg;base64,' . base64_encode($jpeg);
+        }
 
         return 'data:' . $mime . ';base64,' . base64_encode((string) file_get_contents($path));
     }

@@ -15,6 +15,11 @@
     } %}
         {% block actions %}
             <a href="{{ path('admin_evaluation_averages', {classroom: selected_classroom ?? null, period: selected_period ?? null}) }}" class="btn btn-outline-primary me-2"><i class="fas fa-print me-1"></i> Moyennes par matière</a>
+            {% if (selected_classroom ?? null) and (selected_period ?? null) %}
+                <a href="{{ path('admin_evaluation_matrix_pdf', {classroom: selected_classroom, period: selected_period}) }}" target="_blank" class="btn btn-outline-success me-2"><i class="fas fa-table me-1"></i> Matrice des moyennes</a>
+            {% else %}
+                <button type="button" class="btn btn-outline-success me-2" data-bs-toggle="modal" data-bs-target="#matrixModal"><i class="fas fa-table me-1"></i> Matrice des moyennes</button>
+            {% endif %}
             <a href="{{ path('admin_evaluation_new') }}" class="btn btn-primary"><i class="fas fa-plus me-1"></i> Nouvelle Évaluation</a>
         {% endblock %}
     {% endembed %}
@@ -122,5 +127,41 @@
             </div>
         </div>
     {% endif %}
+</div>
+
+{# Choix de la classe et de la période pour la matrice des moyennes. #}
+<div class="modal fade" id="matrixModal" tabindex="-1" aria-labelledby="matrixModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <form method="get" action="{{ path('admin_evaluation_matrix_pdf') }}" target="_blank" class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="matrixModalLabel"><i class="fas fa-table me-1"></i> Matrice des moyennes</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label" for="matrix-classroom">Classe</label>
+                    <select name="classroom" id="matrix-classroom" class="form-select" required>
+                        <option value="">Choisir une classe…</option>
+                        {% for classroom in classrooms|default([]) %}
+                            <option value="{{ classroom.id }}" {{ (selected_classroom ?? null) == classroom.id ? 'selected' : '' }}>{{ classroom.fullName }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label" for="matrix-period">Période</label>
+                    <select name="period" id="matrix-period" class="form-select" required>
+                        <option value="">Choisir une période…</option>
+                        {% for period in periods|default([]) %}
+                            <option value="{{ period.id }}" {{ (selected_period ?? null) == period.id ? 'selected' : '' }}>{{ period.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Annuler</button>
+                <button type="submit" class="btn btn-success"><i class="fas fa-file-pdf me-1"></i> Générer le PDF</button>
+            </div>
+        </form>
+    </div>
 </div>
 {% endblock %}

@@ -15,6 +15,7 @@ use App\Repository\GradeRepository;
 use App\Repository\PeriodRepository;
 use App\Repository\StudentRepository;
 use App\Repository\SubjectRepository;
+use App\Service\GradeCalculationService;
 use App\Service\SchoolContextService;
 use App\Service\SubjectAverageSheetService;
 use Dompdf\Dompdf;
@@ -273,6 +274,68 @@ class EvaluationController extends AbstractController
             $selection['period']->getName(),
             $selection['subject']->getName()
         );
+        $filename = preg_replace('/[^A-Za-z0-9_.-]+/', '_', strtoupper(iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $filename) ?: $filename));
+
+        return new Response($dompdf->output(), Response::HTTP_OK, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => sprintf('inline; filename="%s"', $filename),
+        ]);
+    }
+
+    /**
+     * Matrice des moyennes (PDF paysage) d'une classe pour une période : moyenne et
+     * rang de chaque élève dans chaque matière, moyenne générale et rang, moyenne
+     * de la classe par matière.
+     */
+    #[Route('/matrice/pdf', name: 'admin_evaluation_matrix_pdf', methods: ['GET'])]
+    public function matrixPdf(
+        Request $request,
+        ClassroomRepository $classroomRepository,
+        PeriodRepository $periodRepository,
+        SchoolContextService $contextService,
+        GradeCalculationService $gradeCalculationService
+    ): Response {
+        $currentSchool = $contextService->getCurrentSchool();
+        $currentYear = $contextService->getCurrentSchoolYear();
+        if (!$currentSchool || !$currentYear) {
+            throw $this->createNotFoundException();
+        }
+
+        $classroom = ($id = $request->query->getInt('classroom')) ? $classroomRepository->find($id) : null;
+        if ($classroom && $classroom->getSchool()?->getId() !== $currentSchool->getId()) {
+            $classroom = null;
+        }
+        $period = ($id = $request->query->getInt('period')) ? $periodRepository->find($id) : null;
+        if ($period && ($period->getSchool()?->getId() !== $currentSchool->getId() || $period->getSchoolYear()?->getId() !== $currentYear->getId())) {
+            $period = null;
+        }
+        if (!$classroom || !$period || !$classroom->getLevel()) {
+            $this->addFlash('warning', 'Sélectionnez une classe et une période pour éditer la matrice des moyennes.');
+
+            return $this->redirectToRoute('admin_evaluation_index', $request->query->all());
+        }
+
+        // Toutes les matières de la classe y figurent : un enseignant « simple » n'y a
+        // accès que s'il est le professeur principal de la classe.
+        if ($this->isRestrictedToOwnEvaluations() && $classroom->getMainTeacher() !== $this->getUser()) {
+            throw $this->createAccessDeniedException('Réservé à la direction et au professeur principal de la classe.');
+        }
+
+        $matrix = $gradeCalculationService->generateMatrix($period, $classroom);
+        $html = $this->renderView('evaluation/matrix_pdf.html.twig', array_merge($matrix, [
+            'logo_data' => $this->imageDataUri($currentSchool->getLogo()),
+        ]));
+
+        $options = new Options();
+        $options->set('defaultFont', 'Helvetica');
+        $options->set('isHtml5ParserEnabled', true);
+
+        $dompdf = new Dompdf($options);
+        $dompdf->loadHtml($html);
+        $dompdf->setPaper('A4', 'landscape');
+        $dompdf->render();
+
+        $filename = sprintf('MATRICE_%s_%s.pdf', $classroom->getName(), $period->getName());
         $filename = preg_replace('/[^A-Za-z0-9_.-]+/', '_', strtoupper(iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $filename) ?: $filename));
 
         return new Response($dompdf->output(), Response::HTTP_OK, [

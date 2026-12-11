@@ -56,7 +56,7 @@
     <table class="ident">
         <tr>
             <td colspan="3" class="sname">{{ s.lastName|upper }} {{ s.firstName|upper }}</td>
-            <td class="photo" rowspan="5">{% if photo_data %}<img src="{{ photo_data }}" alt="">{% endif %}</td>
+            <td class="photo" rowspan="5">{% if photo_data %}<img src="{{ photo_data }}" alt="">{% else %}<div class="photo-empty">PHOTO</div>{% endif %}</td>
         </tr>
         <tr>
             <td style="width:34%; padding-left:40px"><b>Matricule : {{ s.matriculeNational ?: (s.matriculeInterne ?: 'AUCUN') }}</b></td>

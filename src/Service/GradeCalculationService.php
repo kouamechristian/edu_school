@@ -626,7 +626,7 @@ class GradeCalculationService
      *
      * @return array<string, mixed>
      */
-    public function generateBordereaux(Period $period, \App\Entity\Level $level, \App\Entity\School $school): array
+    public function generateBordereaux(Period $period, \App\Entity\Level $level, \App\Entity\School $school, ?int $onlyClassroomId = null): array
     {
         $periodId = $period->getId();
 
@@ -656,6 +656,10 @@ class GradeCalculationService
                     ?: ($eq?->getCode() ?: ($subject->getCode() ?: $subject->getName()));
                 $columns[$colKey] = [
                     'code' => $code,
+                    // Libellé lisible pour l'en-tête (abréviation usuelle, sinon le nom).
+                    'label' => $this->subjectAbbreviation($parent)
+                        ?? $this->subjectAbbreviation($subject->getName())
+                        ?? ($parent ?: $subject->getName()),
                     'order' => $subject->getBulletinOrderNumber() ?? 9999,
                     'subjectIds' => [],
                     'conduite' => false,
@@ -672,7 +676,8 @@ class GradeCalculationService
         $classrooms = $this->entityManager->getRepository(\App\Entity\Classroom::class)->findByLevel($level->getId());
         $classrooms = array_filter(
             $classrooms,
-            static fn ($c) => $year === null || $c->getSchoolYear()?->getId() === $year->getId()
+            static fn ($c) => ($year === null || $c->getSchoolYear()?->getId() === $year->getId())
+                && ($onlyClassroomId === null || $c->getId() === $onlyClassroomId)
         );
 
         $pages = [];
@@ -763,6 +768,91 @@ class GradeCalculationService
             'school_year' => $year,
             'columns' => $columns,
             'pages' => $pages,
+            'generated_at' => new \DateTime(),
+        ];
+    }
+
+    /**
+     * Abréviation usuelle d'une matière (FR, MATHS, HG…), insensible à la casse,
+     * aux accents, à la ponctuation et au pluriel ; null si inconnue.
+     */
+    private function subjectAbbreviation(?string $name): ?string
+    {
+        if ($name === null || trim($name) === '') {
+            return null;
+        }
+        $norm = static function (string $v): string {
+            $v = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', mb_strtoupper($v)) ?: $v;
+            $v = preg_replace('/[^A-Z]/', '', strtoupper($v)) ?? $v;
+
+            return rtrim($v, 'S');
+        };
+        $key = $norm($name);
+        foreach (self::SUBJECT_ABBR as $label => $abbr) {
+            if ($norm($label) === $key) {
+                return $abbr;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Matrice des moyennes d'une classe pour une période : en lignes les élèves
+     * (ordre alphabétique), en colonnes les matières (fusionnées par matière
+     * équivalente, ex. FR), avec pour chaque cellule la moyenne et le rang dans la
+     * classe, puis la moyenne générale et son rang ; dernière ligne : moyenne de
+     * la classe par matière.
+     *
+     * @return array<string, mixed>
+     */
+    public function generateMatrix(Period $period, \App\Entity\Classroom $classroom): array
+    {
+        $school = $classroom->getSchool() ?? $period->getSchool();
+        $level = $classroom->getLevel();
+        if (!$school || !$level) {
+            throw new \InvalidArgumentException('Classe sans établissement ou sans niveau.');
+        }
+
+        $data = $this->generateBordereaux($period, $level, $school, $classroom->getId());
+        $rows = $data['pages'][0]['rows'] ?? [];
+        $year = $period->getSchoolYear();
+
+        // Rang par matière (compétition, ex-aequo) et moyenne de classe par matière.
+        $colRanks = [];
+        $colAverages = [];
+        foreach ($data['columns'] as $col) {
+            $code = $col['code'];
+            $values = [];
+            foreach ($rows as $i => $r) {
+                if (($r['cells'][$code] ?? null) !== null) {
+                    $values[$i] = $r['cells'][$code];
+                }
+            }
+            $colAverages[$code] = $values !== [] ? round(array_sum($values) / \count($values), 2) : null;
+            foreach ($values as $i => $v) {
+                $colRanks[$i][$code] = $this->rankAmong($values, $i);
+            }
+        }
+
+        $moys = array_filter(array_column($rows, 'moy'), static fn ($v) => $v !== null);
+        foreach ($rows as $i => &$r) {
+            $r['ranks'] = $colRanks[$i] ?? [];
+            $registration = $year ? $r['student']->getRegistrationForYear($year) : $r['student']->getLatestRegistration();
+            $r['repeating'] = $registration ? $registration->isRepeating() : $r['student']->isRepeating();
+        }
+        unset($r);
+
+        return [
+            'school' => $school,
+            'classroom' => $classroom,
+            'period' => $period,
+            'school_year' => $year,
+            'columns' => $data['columns'],
+            'rows' => $rows,
+            'column_averages' => $colAverages,
+            'class_average' => $moys !== [] ? round(array_sum($moys) / \count($moys), 2) : null,
+            'main_teacher' => $classroom->getMainTeacher()?->getFullName(),
             'generated_at' => new \DateTime(),
         ];
     }
