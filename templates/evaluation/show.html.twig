@@ -99,7 +99,7 @@
                                     {% for index, grade in grades %}
                                         <tr>
                                             <td class="text-muted">{{ index + 1 }}</td>
-                                            <td class="fw-semibold">{{ grade.student.fullName }}</td>
+                                            <td class="fw-semibold">{{ grade.student.lastName|upper }} {{ grade.student.firstName }}</td>
                                             <td><strong>{{ grade.displayValue }}</strong></td>
                                             <td>
                                                 {% if grade.value is not null %}

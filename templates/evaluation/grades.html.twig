@@ -57,7 +57,7 @@
                                         {% set grade = grades[student.id] ?? null %}
                                         <tr>
                                             <td class="text-muted">{{ index + 1 }}</td>
-                                            <td class="fw-semibold">{{ student.fullName }}</td>
+                                            <td class="fw-semibold">{{ student.lastName|upper }} {{ student.firstName }}</td>
                                             <td>
                                                 <input type="number" name="grades[{{ student.id }}][value]"
                                                        class="form-control form-control-sm grade-input" step="0.01" min="0"
