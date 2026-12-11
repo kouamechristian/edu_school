@@ -45,10 +45,12 @@
                                 <input type="hidden" name="_token" value="{{ csrf_token('compute' ~ bulletin.id) }}">
                                 <button type="submit" class="btn btn-primary"><i class="fas fa-calculator me-1"></i> Calculer les moyennes</button>
                             </form>
+                            {% if is_granted('ROLE_SUPER_ADMIN') %}
                             <form method="post" action="{{ path('admin_bulletin_compute_annual', {id: bulletin.id}) }}" class="d-inline">
                                 <input type="hidden" name="_token" value="{{ csrf_token('computeannual' ~ bulletin.id) }}">
                                 <button type="submit" class="btn btn-outline-primary"><i class="fas fa-calendar-check me-1"></i> Moyenne annuelle</button>
                             </form>
+                            {% endif %}
                             <form method="post" action="{{ path('admin_bulletin_validate', {id: bulletin.id}) }}" class="d-inline"
                                   data-confirm="Valider ce bulletin ? Le recalcul sera désactivé." data-confirm-title="Valider le bulletin" data-confirm-btn="Oui, valider" data-confirm-icon="question">
                                 <input type="hidden" name="_token" value="{{ csrf_token('validate' ~ bulletin.id) }}">
@@ -118,13 +120,11 @@
                     <table class="table table-hover align-middle mb-0">
                         <thead>
                             <tr>
-                                <th class="text-center" width="70">Rang</th>
                                 <th>Matricule</th>
                                 <th>Élève</th>
                                 <th>Classe</th>
                                 <th class="text-center">Moyenne / {{ base }}</th>
-                                <th class="text-center">Moy. annuelle / {{ base }}</th>
-                                <th class="text-center" width="70">Rang ann.</th>
+                                <th class="text-center" width="110">Rang trimestriel</th>
                                 <th>Mention</th>
                                 <th class="text-end" width="90">Bulletin</th>
                             </tr>
@@ -133,7 +133,6 @@
                             {% for row in rows %}
                                 {% set s = row.student %}
                                 <tr>
-                                    <td class="text-center fw-semibold">{{ row.rank ?? '—' }}</td>
                                     <td><span class="badge badge-soft secondary">{{ s.matriculeInterne ?? '—' }}</span></td>
                                     <td class="fw-semibold">{{ s.fullName }}</td>
                                     <td>{{ row.classroom ? row.classroom.name : 'Non affecté' }}</td>
@@ -145,15 +144,7 @@
                                             <span class="text-muted">NC</span>
                                         {% endif %}
                                     </td>
-                                    <td class="text-center">
-                                        {% if row.annual_average is not null %}
-                                            {% set acls = row.annual_average >= (base * 0.7) ? 'success' : (row.annual_average >= (base * 0.5) ? 'warning' : 'danger') %}
-                                            <span class="badge badge-soft {{ acls }}">{{ row.annual_average }}</span>
-                                        {% else %}
-                                            <span class="text-muted">NC</span>
-                                        {% endif %}
-                                    </td>
-                                    <td class="text-center fw-semibold">{{ row.annual_rank ?? '—' }}</td>
+                                    <td class="text-center fw-semibold">{{ row.rank ?? '—' }}</td>
                                     <td>{{ row.mention ?: '—' }}</td>
                                     <td class="text-end">
                                         {% if bulletin.period %}
