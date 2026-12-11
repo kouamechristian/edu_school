@@ -14,6 +14,7 @@ use App\Repository\LevelRepository;
 use App\Repository\PreRegistrationRepository;
 use App\Repository\RegistrationRepository;
 use App\Service\EnrollmentService;
+use App\Service\IdPhotoRenderer;
 use App\Service\SchoolContextService;
 use Doctrine\ORM\EntityManagerInterface;
 use Dompdf\Dompdf;
@@ -256,7 +257,7 @@ class RegistrationController extends AbstractController
      * chaque élève devant son nom.
      */
     #[Route('/inscrits/imprimer', name: 'enrolled_print', methods: ['GET'])]
-    public function enrolledPrint(RegistrationRepository $registrationRepository): Response
+    public function enrolledPrint(RegistrationRepository $registrationRepository, IdPhotoRenderer $idPhotoRenderer): Response
     {
         $school = $this->schoolContextService->getCurrentSchool();
         $schoolYear = $this->schoolContextService->getCurrentSchoolYear();
@@ -268,20 +269,6 @@ class RegistrationController extends AbstractController
 
         $registrations = $registrationRepository->findBySchoolAndYear($school->getId(), $schoolYear?->getId());
         $today = new \DateTimeImmutable('today');
-
-        // Photos incorporées en base64 (Dompdf ne charge pas les fichiers distants).
-        $publicDir = $this->getParameter('kernel.project_dir') . '/public/';
-        $toDataUri = static function (?string $relative) use ($publicDir): ?string {
-            if (!$relative) {
-                return null;
-            }
-            $path = $publicDir . ltrim($relative, '/');
-            if (!is_file($path)) {
-                return null;
-            }
-            $mime = mime_content_type($path) ?: 'image/jpeg';
-            return 'data:' . $mime . ';base64,' . base64_encode((string) file_get_contents($path));
-        };
 
         // Regroupement par classe ; les élèves restent triés par nom (ordre du repository).
         $groups = [];
@@ -304,7 +291,8 @@ class RegistrationController extends AbstractController
                 'gender' => $student?->getGender(),
                 'dateOfBirth' => $birth,
                 'age' => $birth ? $birth->diff($today)->y : null,
-                'photo' => $toDataUri($student?->getPhoto() ?: $reg->getPreRegistration()?->getPhoto()),
+                // Miniature redressée (orientation EXIF) et recadrée : Dompdf n'applique pas l'EXIF.
+                'photo' => $idPhotoRenderer->dataUri($student?->getPhoto() ?: $reg->getPreRegistration()?->getPhoto(), 120, 144),
             ];
         }
 

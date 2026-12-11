@@ -17,6 +17,7 @@ use App\Service\GradeCalculationService;
 use App\Service\SchoolContextService;
 use Doctrine\ORM\EntityManagerInterface;
 use Dompdf\Dompdf;
+use App\Service\IdPhotoRenderer;
 use Dompdf\Options;
 use Endroid\QrCode\QrCode;
 use Endroid\QrCode\Writer\PngWriter;
@@ -33,7 +34,8 @@ class BulletinController extends AbstractController
     use HandlesEntityDeletion;
 
     public function __construct(
-        private GradeCalculationService $gradeCalculationService
+        private GradeCalculationService $gradeCalculationService,
+        private IdPhotoRenderer $idPhotoRenderer
     ) {
     }
 
@@ -703,54 +705,9 @@ Moyenne : %s/20 - Rang : %s/%s",
      */
     private function studentPhotoDataUri(Student $student): ?string
     {
-        return $this->idPhotoDataUri($student->getPhoto())
-            ?? $this->idPhotoDataUri($student->getPreRegistration()?->getPhoto());
-    }
-
-    /**
-     * Photo recadrée au format photo d'identité (5:6, centrée) puis réduite :
-     * Dompdf ne gère pas object-fit, une photo carrée ou paysage serait sinon
-     * déformée dans le cadre. Repli sur l'image brute si GD est indisponible.
-     */
-    private function idPhotoDataUri(?string $relativePath): ?string
-    {
-        if (!$relativePath) {
-            return null;
-        }
-        $path = $this->getParameter('kernel.project_dir') . '/public/' . ltrim($relativePath, '/');
-        if (!is_file($path)) {
-            return null;
-        }
-        $src = function_exists('imagecreatefromstring') ? @imagecreatefromstring((string) file_get_contents($path)) : false;
-        if ($src === false) {
-            return $this->imageDataUri($relativePath);
-        }
-
-        $w = imagesx($src);
-        $h = imagesy($src);
-        $ratio = 5 / 6; // largeur / hauteur
-        if ($w / $h > $ratio) {
-            $cropH = $h;
-            $cropW = (int) round($h * $ratio);
-        } else {
-            $cropW = $w;
-            $cropH = (int) round($w / $ratio);
-        }
-        $x = (int) (($w - $cropW) / 2);
-        // Portrait plus haut que le cadre : on garde le haut (visage), pas le centre.
-        $y = $h > $cropH ? (int) (($h - $cropH) * 0.2) : 0;
-
-        $dst = imagecreatetruecolor(250, 300);
-        imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255)); // fond blanc (PNG transparents)
-        imagecopyresampled($dst, $src, 0, 0, $x, $y, 250, 300, $cropW, $cropH);
-
-        ob_start();
-        imagejpeg($dst, null, 88);
-        $jpeg = (string) ob_get_clean();
-        imagedestroy($src);
-        imagedestroy($dst);
-
-        return 'data:image/jpeg;base64,' . base64_encode($jpeg);
+        // Redressée (orientation EXIF) et recadrée au format photo d'identité.
+        return $this->idPhotoRenderer->dataUri($student->getPhoto())
+            ?? $this->idPhotoRenderer->dataUri($student->getPreRegistration()?->getPhoto());
     }
 
     private function imageDataUri(?string $relativePath): ?string
